@@ -27,7 +27,7 @@ from ei.config import Settings
 from ei.db import Db
 
 log = logging.getLogger(__name__)
-HISTORY_FROM = 2014  # 10-Ks and transcripts from this fiscal year on
+HISTORY_FROM = 2016  # 10-Ks and transcripts from this fiscal year on (history trimmed to 10 years; see ops/trim-history)
 TRANSCRIPT_QUARTERS = 12
 USER_RESERVE = 0  # use the whole free transcript allowance (25/day) for history
 
@@ -408,7 +408,7 @@ def collect(settings: Settings, max_annual: int = 40) -> dict[str, Any]:
     """Grow the history the backtest needs, within free limits:
     - Street EPS history for companies that don't have it (Alpha Vantage, 1 call each),
     - call transcripts for the last 12 quarters (Alpha Vantage, leaving a daily reserve for you),
-    - risk-factor comparisons for consecutive 10-Ks since 2014 (SEC, free; only risk factors stored)."""
+    - risk-factor comparisons for consecutive 10-Ks since HISTORY_FROM (SEC, free; only risk factors stored)."""
     from ei.calls.run import AvQuota, analyze_call, ensure_events
     from ei.filings.run import ANNUAL, Fetcher, risk_compare
     from ei.jobs import Job

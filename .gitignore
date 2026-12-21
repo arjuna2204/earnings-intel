@@ -48,3 +48,6 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 *.egg-info/
+
+# trim-history backups (data, not code)
+backup/

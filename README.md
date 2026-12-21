@@ -5,7 +5,7 @@
 1. **Brief** — what changed between two quarters: Street results (beat/miss, GAAP vs. adjusted), guidance, what drove the numbers, what management said on the call, risk-factor changes, and places where the call and the filing don't line up.
 2. **Call** — the two earnings calls compared: guidance raised/lowered/dropped, topics, tone, and the analyst questions management answered least directly.
 3. **Filings** — the company's own GAAP and non-GAAP figures from its earnings press release, what management says drove results (MD&A), and a word-by-word redline of the risk factors.
-4. **Financials** — 15 years of financial statements as interactive charts (annual and quarterly).
+4. **Financials** — 10 years of financial statements as interactive charts (annual and quarterly).
 5. **Peers** — 3–7 comparable companies, ranked side by side on Street metrics, with a scatter map.
 6. **Sources** — every filing the app used, with links to SEC.gov.
 7. **Backtest** (top bar) — whether the app's signals came before stocks beating or lagging their sector.
@@ -17,7 +17,7 @@
 ## How to use it
 
 - **Open the site:** https://earnings-intel-eight.vercel.app — no login needed. Buttons that start new work (loading a company, writing a brief, peers) are limited to 8 per hour per visitor, and the $10/month AI cap still applies.
-- **Add a company:** type a ticker or name on the home page, open it, and press **Load ⟨TICKER⟩ data**. The first load takes 1–3 minutes (it downloads 15 years of SEC data and prices). After that it opens instantly.
+- **Add a company:** type a ticker or name on the home page, open it, and press **Load ⟨TICKER⟩ data**. The first load takes 1–3 minutes (it downloads 10 years of SEC data and prices). After that it opens instantly.
 - **Write a brief:** open the company → **Brief** → pick two quarters (the same quarter a year apart shows risk-factor changes too) → **Write brief**. Takes 2–4 minutes the first time.
 - **Peers:** **Peers** → **Find peers**. Edit the list any time with **Edit peers**.
 - **Bull, base & bear:** each Brief opens with three scenarios. The values are arithmetic, not forecasts: analysts' low / consensus / high earnings estimates for the next 12 months × the stock's own forward P/E range over the past 3 years (20th percentile / median / 80th percentile). The reasoning for each case is written by AI from the verified sources only, with a "what to watch next quarter" list.

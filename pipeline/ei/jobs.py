@@ -212,7 +212,7 @@ def analyze(
         db.upsert("companies", [company], on_conflict="cik")
         job.step("resolve", "done", f"{company['name']} · CIK {cik} · {sector.pack} pack · benchmark {sector.etf}")
 
-        # 2. Filing list (15 years)
+        # 2. Filing list (HISTORY_YEARS)
         job.step("filings", "running")
         rows = recent_filings(cik, subs, since_year)
         for page in sec.older_submission_pages(subs, since_year):
