@@ -34,4 +34,4 @@ class Settings:
         )
 
 
-HISTORY_YEARS = 15
+HISTORY_YEARS = 10  # prices from Jan 1 of (year - 11), XBRL from fiscal (year - 10); see ops/trim-history
