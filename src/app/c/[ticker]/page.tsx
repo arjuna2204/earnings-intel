@@ -38,6 +38,7 @@ import { figureText, releaseFigure, type StreetRow } from "@/lib/figures";
 import FilingsView, { RiskFactorsView, type RiskSummary } from "@/components/FilingsView";
 import { briefPairs, getBrief, getCases, getDodges, getLatestBriefJob, getRiskChanges, getTakes, type Brief } from "@/lib/filings";
 import { select, selectAll } from "@/lib/db";
+import { alignCloses } from "@/lib/align";
 import OwnershipView from "@/components/OwnershipView";
 import RiskView from "@/components/RiskView";
 import Icon from "@/components/Icon";
@@ -100,19 +101,23 @@ async function CompanyContent({ params, searchParams }: PageProps<"/c/[ticker]">
   // chart comparison fund: the sector fund, except tech stocks compare with the Nasdaq-100 (QQQ)
   const chartFund = company.sector_etf === "XLK" ? "QQQ" : company.sector_etf;
   const sectorEtf = chartFund && chartFund !== company.ticker ? chartFund : null;
-  const [prices, filings, job, events, spy, sectorPx, loaded] = await Promise.all([
+  // the price chart and its comparison lines are only on Overview; other tabs skip loading them
+  const onOverview = view === "overview";
+  const [prices, filings, job, events, dcf, spy, sectorPx, loaded] = await Promise.all([
     getPrices(company.ticker),
     getFilings(company.cik),
     getLatestJob(company.ticker),
     getEvents(company.cik),
-    company.ticker === "SPY" ? Promise.resolve([]) : getPrices("SPY"),
-    sectorEtf ? getPrices(sectorEtf) : Promise.resolve([]),
-    select<{ ticker: string; name: string }>("companies", { select: "ticker,name", order: "ticker" }),
+    getDcf(company.cik).catch(() => null),
+    onOverview && company.ticker !== "SPY" ? getPrices("SPY") : Promise.resolve([]),
+    onOverview && sectorEtf ? getPrices(sectorEtf) : Promise.resolve([]),
+    onOverview ? select<{ ticker: string; name: string }>("companies", { select: "ticker,name", order: "ticker" }) : Promise.resolve([]),
   ]);
+  // sent to the browser as one number per day of this stock (its dates are already on the page)
   const compareDefaults = [
-    ...(spy.length ? [{ ticker: "SPY", label: "S&P 500", prices: spy.map((p) => ({ date: p.date, adj_close: p.adj_close })) }] : []),
+    ...(spy.length ? [{ ticker: "SPY", label: "S&P 500", aligned: alignCloses(prices, spy) }] : []),
     ...(sectorEtf && sectorPx.length
-      ? [{ ticker: sectorEtf, label: etfName(sectorEtf) ?? sectorEtf, prices: sectorPx.map((p) => ({ date: p.date, adj_close: p.adj_close })) }]
+      ? [{ ticker: sectorEtf, label: etfName(sectorEtf) ?? sectorEtf, aligned: alignCloses(prices, sectorPx) }]
       : []),
   ];
   const fundTickers = new Set(COMPARE_ETFS.map((e) => e.ticker));
@@ -138,7 +143,6 @@ async function CompanyContent({ params, searchParams }: PageProps<"/c/[ticker]">
     lastClose != null && dayPct != null
       ? { price: lastClose, change: lastClose - lastClose / (1 + dayPct), pct: dayPct, date: last?.date ?? "" }
       : null;
-  const dcf = await getDcf(company.cik).catch(() => null);
   const asOf = prices.at(-1)?.date ?? company.valuation?.price_date ?? "2026-01-01";
   const meta = [company.ticker, company.exchange ?? "US", etfName(company.sector_etf)].filter(Boolean).join(" · ");
   const anchor = movedAnchor(typeof sp.tab === "string" ? sp.tab : null, typeof sp.view === "string" ? sp.view : null);

@@ -10,6 +10,7 @@ import logging
 import math
 import statistics
 from bisect import bisect_left
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
 
@@ -20,6 +21,7 @@ log = logging.getLogger(__name__)
 
 TRADING_DAYS = 252
 RISK_FREE = 0.0425
+WORKERS = 4
 
 Series = list[tuple[date, float]]
 
@@ -339,9 +341,8 @@ FY_KEYS = (
 )  # fmt: skip
 
 
-def run_company(db: Db, company: dict[str, Any], market: Series) -> dict[str, Any]:
+def run_company(db: Db, company: dict[str, Any], market: Series, sector: Series | None) -> dict[str, Any]:
     stock = _series(db, company["ticker"])
-    sector = _series(db, company["sector_etf"]) if company.get("sector_etf") else None
     events = db.select(
         "earnings_events", {"cik": f"eq.{company['cik']}", "select": "*", "order": "report_date.desc", "limit": "16"}
     )
@@ -381,17 +382,27 @@ def run_all(
             have = {r["cik"] for r in rows}
     etfs = {r["sector_etf"] for r in db.select("companies", {"select": "sector_etf"}) if r.get("sector_etf")} | {"SPY"}
     market = _series(db, "SPY")
-    out: dict[str, Any] = {}
-    for c in db.select("companies", {"select": "cik,ticker,sector_etf"}):
-        if c["ticker"] in etfs or (tickers and c["ticker"] not in tickers) or c["cik"] in have:
-            continue
+    todo = [
+        c
+        for c in db.select("companies", {"select": "cik,ticker,sector_etf"})
+        if c["ticker"] not in etfs and (not tickers or c["ticker"] in tickers) and c["cik"] not in have
+    ]
+    # each sector fund's history is read once, not once per company in the sector
+    sectors: dict[str, Series] = {"SPY": market}
+    for etf in sorted({c["sector_etf"] for c in todo if c.get("sector_etf")} - {"SPY"}):
+        sectors[etf] = _series(db, etf)
+
+    def one(c: dict[str, Any]) -> Any:
         try:
-            res = run_company(db, c, market)
-            out[c["ticker"]] = res.get("error") or {
+            res = run_company(db, c, market, sectors[c["sector_etf"]] if c.get("sector_etf") else None)
+            return res.get("error") or {
                 "vol": res["volatility"]["y1"],
                 "beta": res["beta"]["y1"],
                 "f": (res["fundamental"]["piotroski"] or {}).get("score"),
             }
         except Exception as e:
-            out[c["ticker"]] = f"error: {type(e).__name__}: {e}"[:160]
-    return out
+            return f"error: {type(e).__name__}: {e}"[:160]
+
+    # nearly all the time is waiting on the database, so a few companies overlap
+    with ThreadPoolExecutor(WORKERS) as ex:
+        return dict(zip((c["ticker"] for c in todo), ex.map(one, todo), strict=True))

@@ -21,6 +21,7 @@ import tempfile
 import zipfile
 from collections import Counter, defaultdict
 from datetime import date, datetime
+from functools import lru_cache
 from typing import Any
 
 from ei.db import Db
@@ -41,14 +42,15 @@ STOP = {
 STATE = re.compile(r"/[A-Z]{2,3}/?|\\[A-Z]{2,3}\\")
 
 
-def tokens(name: str) -> list[str]:
+@lru_cache(maxsize=65536)  # each company name is compared with tens of thousands of issuer names
+def tokens(name: str) -> tuple[str, ...]:
     s = STATE.sub(" ", name.upper())
     s = re.sub(r"[^A-Z0-9& ]", " ", s)
     toks = [t for t in s.split() if t not in STOP]
     # trailing 2-letter state codes ("WELLS FARGO CO MN")
     while len(toks) > 2 and len(toks[-1]) == 2 and toks[-1].isalpha():
         toks.pop()
-    return toks
+    return tuple(toks)
 
 
 def _abbrev(short: str, full: str) -> bool:
