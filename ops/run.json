@@ -1,1 +1,1 @@
-{"command": "batch-check", "args": [], "nonce": "batch-check-1795846295"}
+{"command": "plans", "args": ["--test"], "nonce": "plans-test-1798237797"}
