@@ -7,6 +7,7 @@ import Term, { AboutNumbers } from "@/components/Term";
 import { GLOSSARY } from "@/lib/glossary";
 import { useThemeColors } from "@/components/useThemeColors";
 import { publishPrice } from "@/components/price-store";
+import { alignCloses } from "@/lib/align";
 import type { PricePoint } from "@/lib/types";
 
 const RANGES = [
@@ -84,7 +85,8 @@ function fmtVol(v: number): string {
 
 type Marker = { date: string; label: string; href?: string };
 type Price = Pick<PricePoint, "date" | "adj_close">;
-export type CompareLine = { ticker: string; label: string; prices: Price[] };
+/** `aligned`: one value per day of the stock's full history. Lines added in the browser carry their own dates instead. */
+export type CompareLine = { ticker: string; label: string } & ({ aligned: (number | null)[] } | { prices: Price[] });
 export type CompareChoice = { ticker: string; name: string; kind: "fund" | "stock" };
 
 function readStore(): string[] {
@@ -102,18 +104,6 @@ function writeStore(list: string[]) {
   } catch {
     /* storage blocked */
   }
-}
-
-/** A comparison's values on the stock's dates (last close on or before each day). */
-function align(series: Price[], other: Price[]): (number | null)[] {
-  const out: (number | null)[] = [];
-  let j = 0;
-  let last: number | null = null;
-  for (const p of series) {
-    while (j < other.length && other[j].date <= p.date) last = other[j++].adj_close;
-    out.push(last);
-  }
-  return out;
 }
 
 export default function PriceChart({
@@ -183,8 +173,13 @@ export default function PriceChart({
   const lines = useMemo(() => {
     const all = [...defaults, ...added];
     const pal = colors.dark ? PALETTE_DARK : PALETTE_LIGHT;
-    return all.map((l, i) => ({ ...l, color: pal[i] ?? OVERFLOW, values: series.length ? align(series, l.prices) : [] }));
-  }, [defaults, added, series, colors.dark]);
+    return all.map((l, i) => ({
+      ticker: l.ticker,
+      label: l.label,
+      color: pal[i] ?? OVERFLOW,
+      values: "aligned" in l ? l.aligned.slice(offset) : series.length ? alignCloses(series, l.prices) : [],
+    }));
+  }, [defaults, added, series, offset, colors.dark]);
 
   // the company header's big price follows the chart: the range's change, or the scrubbed day
   const pubIdx = hover ?? series.length - 1;

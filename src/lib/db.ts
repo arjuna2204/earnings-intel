@@ -40,18 +40,25 @@ export async function select<T>(table: string, params: Record<string, string>): 
   return tidy(table, (await (await check(res, `select ${table}`)).json()) as T[]);
 }
 
-/** GET all rows, paging past PostgREST's 1,000-row response limit. */
-export async function selectAll<T>(table: string, params: Record<string, string>, pageSize = 1000): Promise<T[]> {
+/** GET all rows, paging past PostgREST's 1,000-row response limit. `parallel` pages are requested at once:
+ * set it when the usual number of pages is known (e.g. 10 years of daily prices = 3), so they don't wait in line. */
+export async function selectAll<T>(table: string, params: Record<string, string>, pageSize = 1000, parallel = 1): Promise<T[]> {
   const { base, headers } = config();
-  const out: T[] = [];
-  for (let from = 0; ; from += pageSize) {
+  const page = async (from: number): Promise<T[]> => {
     const res = await fetch(`${base}/${table}?${new URLSearchParams(params)}`, {
       headers: { ...headers, Range: `${from}-${from + pageSize - 1}`, "Range-Unit": "items" },
       cache: "no-store",
     });
-    const rows = (await (await check(res, `select ${table}`)).json()) as T[];
-    out.push(...tidy(table, rows));
-    if (rows.length < pageSize) return out;
+    if (res.status === 416 && from > 0) return []; // asked past the last row
+    return (await (await check(res, `select ${table}`)).json()) as T[];
+  };
+  const out: T[] = [];
+  for (let from = 0; ; from += pageSize * parallel) {
+    const pages = await Promise.all(Array.from({ length: parallel }, (_, i) => page(from + i * pageSize)));
+    for (const rows of pages) {
+      out.push(...tidy(table, rows));
+      if (rows.length < pageSize) return out;
+    }
   }
 }
 

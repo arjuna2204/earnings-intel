@@ -75,3 +75,32 @@ def test_compute_smoke():
     assert res["volatility"]["y1"] > res["volatility"]["market_y1"]
     assert -1 < res["drawdown"]["y5"]["max"] <= 0
     assert math.isfinite(res["sharpe"]["y1"])
+
+
+def test_run_all_reads_each_sector_fund_once(monkeypatch):
+    from ei import risk
+
+    reads: list[str] = []
+    saved: list[int] = []
+    days = [(date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(300)]
+
+    class FakeDb:
+        def __init__(self, *_):
+            pass
+
+        def select(self, table, params):
+            if table == "companies":
+                return [{"cik": i, "ticker": f"T{i}", "sector_etf": "XLK"} for i in range(5)]
+            if table == "prices":
+                reads.append(params["ticker"])
+                return [{"date": d, "adj_close": 100 + (i * 7) % 11} for i, d in enumerate(days)]
+            return []
+
+        def upsert(self, table, rows, on_conflict):
+            saved.extend(r["cik"] for r in rows)
+
+    monkeypatch.setattr(risk, "Db", FakeDb)
+    out = risk.run_all(type("S", (), {"supabase_url": "", "supabase_secret_key": ""}))
+    assert list(out) == [f"T{i}" for i in range(5)]
+    assert sorted(saved) == list(range(5))
+    assert reads.count("eq.XLK") == 1 and reads.count("eq.SPY") == 1
