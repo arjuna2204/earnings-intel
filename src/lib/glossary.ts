@@ -588,7 +588,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     read: "Large or growing gaps between GAAP and adjusted earnings deserve a closer look.",
   },
   brief_scorecard: { term: "Scorecard", what: "Headline results for the quarter versus analysts' estimates and the same quarter a year earlier.", why: "The first thing Wall Street checks on earnings day." },
-  topics_airtime: { term: "Topics and airtime", what: "Subjects discussed on both calls and the share of each call's words spent on them.", why: "Rising airtime shows what management (or analysts) is focused on; a topic that disappears can be telling." },
+  topics_airtime: { term: "Topics and airtime", what: "Subjects discussed on the calls and the share of each call's words spent on them.", how: "Counted from the sentences about each topic. New or Dropped means the other call never mentions it.", why: "Rising airtime shows what management (or analysts) is focused on; a topic that disappears can be telling." },
   tone_by_exec: { term: "Tone by executive", what: "Hedging, positive and negative word rates for each executive on the call.", how: "Loughran-McDonald finance word lists, as a share of each speaker's words.", why: "A CFO who suddenly hedges more than usual is worth noticing." },
   tone_over_time: { term: "Tone over time", what: "The call's net tone and hedging for each quarter loaded.", why: "Trends in language often shift before the numbers do." },
   risks_mentioned: { term: "Risks mentioned on the call", what: "Risks management raised during the call, with the exact quote.", why: "Unscripted mentions can be more candid than the formal risk-factor list." },
