@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import SearchBox from "@/components/SearchBox";
 import LandingMyStocks from "@/components/LandingMyStocks";
+import LandingPlanAlerts from "@/components/LandingPlanAlerts";
 import MovePill from "@/components/MovePill";
 import Reveal from "@/components/Reveal";
 import Sparkline from "@/components/Sparkline";
@@ -109,6 +110,7 @@ export default function Home() {
       </Reveal>
 
       {/* 6. My stocks, only for visitors who watch something */}
+      <LandingPlanAlerts />
       <LandingMyStocks />
 
       <p className="mt-20 text-center text-sm text-muted">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import PlanButton from "@/components/PlanButton";
 import WatchButton from "@/components/WatchButton";
 import { usePriceView, type PriceView } from "@/components/price-store";
 import { resolveTab, TABS } from "@/lib/tabs";
@@ -74,6 +75,7 @@ export default function CompanyHeader({
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
           <div className="flex flex-wrap items-center gap-2">
             <WatchButton ticker={ticker} />
+            <PlanButton ticker={ticker} price={day?.price ?? null} />
             <Link href={`/compare?a=${encodeURIComponent(ticker)}`} className="rounded-full bg-card px-4 py-2 text-sm font-semibold hover:bg-card-strong">
               Compare
             </Link>

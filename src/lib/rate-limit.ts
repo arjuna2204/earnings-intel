@@ -6,7 +6,7 @@ import { dbConfigured, insert, select } from "@/lib/db";
 // allowances) is limited per visitor. Counts are kept in Supabase so they hold across server instances.
 
 const WINDOW_MS = 60 * 60 * 1000;
-const LIMITS: Record<string, number> = { job: 8, take: 30 };
+const LIMITS: Record<string, number> = { job: 8, take: 30, unlock: 10 };
 const memory = new Map<string, number[]>();
 
 export function clientIp(req: NextRequest): string {

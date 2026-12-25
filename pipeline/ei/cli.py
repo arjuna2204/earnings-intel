@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     ev = sub.add_parser("events")
     ev.add_argument("--days", type=int, default=3)
     sub.add_parser("recap")
+    pl = sub.add_parser("plans", help="nightly buy-plan check: buy zones and decision days, phone push")
+    pl.add_argument("--test", action="store_true", help="send a test push instead of checking plans")
     lt = sub.add_parser("lite")
     lt.add_argument("ticker", nargs="?", default=None)
     lt.add_argument("--full", action="store_true")
@@ -135,6 +137,13 @@ def main(argv: list[str] | None = None) -> int:
         from ei.insiders import run_all as run_insiders
 
         print(json.dumps(run_insiders(settings, [args.ticker.upper()] if args.ticker else None), default=str))
+    elif args.cmd == "plans":
+        from ei.db import Db
+        from ei.plans import check as check_plans
+        from ei.plans import test_push
+
+        db = Db(settings.supabase_url, settings.supabase_secret_key)
+        print(json.dumps({"test_push_sent": test_push(db)} if args.test else check_plans(db), default=str))
     elif args.cmd == "lite":
         from ei.lite import run as run_lite
 
