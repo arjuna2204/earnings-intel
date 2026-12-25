@@ -6,9 +6,12 @@ import re
 from datetime import date
 from typing import Any
 
+from ei.calls.mentions import about, mention_item, sentences, share, topic_chunks
 from ei.embed import Embedder, OverlapEmbedder, greedy_match
+from ei.transcripts import Turn
 
 MAINTAINED_TOLERANCE = 0.005  # +/-0.5% of the earlier midpoint counts as "maintained"
+MIN_SHARE_MOVE = 0.01  # of the call's words, so a passing remark or two isn't a shift
 
 
 # ---------------------------------------------------------------- guidance
@@ -136,59 +139,76 @@ def _label(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- topics
 
 
-def airtime(topics: list[dict[str, Any]], turn_words: list[int]) -> list[float]:
-    total = sum(turn_words) or 1
-    return [sum(turn_words[t] for t in tp.get("turns", []) if 0 <= t < len(turn_words)) / total for tp in topics]
-
-
 def _topic_text(t: dict[str, Any]) -> str:
     return f"{t['label']}. {t.get('summary', '')}"
+
+
+def _change(a: float, b: float) -> str:
+    """Airtime counts as moved when it changes by half or more, and by at least MIN_SHARE_MOVE."""
+    if b >= a * 1.5 and b - a >= MIN_SHARE_MOVE:
+        return "expanded"
+    if b <= a / 1.5 and a - b >= MIN_SHARE_MOVE:
+        return "reduced"
+    return "steady"
 
 
 def compare_topics(
     earlier: list[dict[str, Any]],
     later: list[dict[str, Any]],
-    words_a: list[int],
-    words_b: list[int],
+    call_a: tuple[list[Turn], list[dict[str, Any]]],
+    call_b: tuple[list[Turn], list[dict[str, Any]]],
     embedder: Embedder | None = None,
+    company: str = "",
 ) -> list[dict[str, Any]]:
-    """new / dropped / expanded / reduced / steady, by share of the call's words ("airtime")."""
+    """new / dropped / expanded / reduced / steady, by share of the call's words ("airtime").
+
+    call_a, call_b: each call's (turns, parsed turns). Airtime counts only sentences about the topic.
+    "new" and "dropped" require that the other call never mentions it; a topic the AI merely left off
+    one call's list is compared on airtime instead, with a real quote from that call."""
     emb = embedder or OverlapEmbedder()
     sim = emb.similarity_matrix([_topic_text(t) for t in earlier], [_topic_text(t) for t in later])
     # Calibrated on real Apple calls with bge-small: 0.64 paired unrelated topics, >=0.70 held up.
     matches = greedy_match(sim, threshold=0.70 if emb.name != "word-overlap" else 0.25)
-    sa, sb = airtime(earlier, words_a), airtime(later, words_b)
-    rows: list[dict[str, Any]] = []
     ma, mb = {i for i, _, _ in matches}, {j for _, j, _ in matches}
-    for i, j, s in matches:
-        a, b = sa[i], sb[j]
-        if b >= a * 1.5 and b - a >= 0.02:
-            change = "expanded"
-        elif b <= a / 1.5 and a - b >= 0.02:
-            change = "reduced"
+    pairs: list[tuple[dict[str, Any] | None, dict[str, Any] | None, float | None]] = [
+        (earlier[i], later[j], round(s, 3)) for i, j, s in matches
+    ]
+    pairs += [(None, t, None) for j, t in enumerate(later) if j not in mb]
+    pairs += [(t, None, None) for i, t in enumerate(earlier) if i not in ma]
+
+    sents_a, sents_b = sentences(*call_a), sentences(*call_b)
+    rows: list[dict[str, Any]] = []
+    for a, b, similarity in pairs:
+        shown = b or a
+        assert shown is not None
+        label = shown["label"]
+        # A label made only of general words ("Product launches") falls back to the summary's words.
+        chunks = topic_chunks(label, company) or [
+            (w,) for c in topic_chunks(shown.get("summary", ""), company) for w in c
+        ]
+        hits_a, hits_b = about(chunks, sents_a), about(chunks, sents_b)
+        if not hits_a or not hits_b:  # measure both calls the same, wider way before saying "never mentioned"
+            hits_a, hits_b = about(chunks, sents_a, loose=True), about(chunks, sents_b, loose=True)
+        share_a, share_b = share(hits_a, sents_a), share(hits_b, sents_b)
+        if a is None and not hits_a:
+            change = "new"
+        elif b is None and not hits_b:
+            change = "dropped"
+        elif a and b and not (hits_a and hits_b):
+            change = "steady"  # both calls list it, in words we can't measure: claim no movement
         else:
-            change = "steady"
-        rows.append(
-            {
-                "label": later[j]["label"],
-                "earlier": earlier[i],
-                "later": later[j],
-                "share_a": a,
-                "share_b": b,
-                "similarity": round(s, 3),
-                "change": change,
-            }
-        )
-    rows += [
-        {"label": t["label"], "earlier": None, "later": t, "share_a": 0.0, "share_b": sb[j], "change": "new"}
-        for j, t in enumerate(later)
-        if j not in mb
-    ]
-    rows += [
-        {"label": t["label"], "earlier": t, "later": None, "share_a": sa[i], "share_b": 0.0, "change": "dropped"}
-        for i, t in enumerate(earlier)
-        if i not in ma
-    ]
+            change = _change(share_a, share_b)
+        row = {
+            "label": label,
+            "earlier": a or (mention_item(label, chunks, hits_a, call_a[1]) if hits_a else None),
+            "later": b or (mention_item(label, chunks, hits_b, call_b[1]) if hits_b else None),
+            "share_a": share_a,
+            "share_b": share_b,
+            "change": change,
+        }
+        if similarity is not None:
+            row["similarity"] = similarity
+        rows.append(row)
     order = {"new": 0, "dropped": 1, "expanded": 2, "reduced": 3, "steady": 4}
     return sorted(rows, key=lambda r: (order[r["change"]], -max(r["share_a"], r["share_b"])))
 

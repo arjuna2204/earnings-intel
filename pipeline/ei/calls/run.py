@@ -196,17 +196,41 @@ def analyze_call(
     return row
 
 
-def build_result(a: dict[str, Any], b: dict[str, Any], la: str, lb: str) -> dict[str, Any]:
+def stored_turns(db: Db, cik: int, period: str) -> list[Turn]:
+    fy, fq = parse_period(period)
+    rows = db.select(
+        "transcripts",
+        {"cik": f"eq.{cik}", "fiscal_year": f"eq.{fy}", "fiscal_quarter": f"eq.{fq}", "select": "turns"},
+    )
+    if not rows:
+        raise LookupError(f"No stored transcript for {period}")
+    return [Turn(**t) for t in rows[0]["turns"]]
+
+
+def build_result(
+    a: dict[str, Any],
+    b: dict[str, Any],
+    la: str,
+    lb: str,
+    turns_a: list[Turn],
+    turns_b: list[Turn],
+    company: str = "",
+) -> dict[str, Any]:
     emb = default_embedder()
     ea, eb = a.get("extraction") or {}, b.get("extraction") or {}
-    words_a = [t["words"] for t in a["parsed"]["turns"]]
-    words_b = [t["words"] for t in b["parsed"]["turns"]]
     return {
         "period_a": la,
         "period_b": lb,
         "embedder": emb.name,
         "guidance": compare_guidance(ea.get("guidance", []), eb.get("guidance", []), emb),
-        "topics": compare_topics(ea.get("topics", []), eb.get("topics", []), words_a, words_b, emb),
+        "topics": compare_topics(
+            ea.get("topics", []),
+            eb.get("topics", []),
+            (turns_a, a["parsed"]["turns"]),
+            (turns_b, b["parsed"]["turns"]),
+            emb,
+            company,
+        ),
         "tone": compare_tone(a["tone"], b["tone"]),
         "price_reaction": {la: a.get("price_reaction"), lb: b.get("price_reaction")},
         "partial": a["status"] != "done" or b["status"] != "done",
@@ -249,7 +273,8 @@ def compare_calls(
 
         a, b = results[label(fa, qa)], results[label(fb, qb)]
         job.step("compare", "running")
-        result = build_result(a, b, label(fa, qa), label(fb, qb))
+        la, lb = label(fa, qa), label(fb, qb)
+        result = build_result(a, b, la, lb, stored_turns(db, cik, la), stored_turns(db, cik, lb), company["name"])
         db.upsert(
             "call_comparisons",
             [
@@ -426,7 +451,15 @@ def compare_only(settings: Settings, company: dict[str, Any], la: str, lb: str) 
                     "period_a": la,
                     "period_b": lb,
                     "analysis_version": ANALYSIS_VERSION,
-                    "result": build_result(a, b, la, lb),
+                    "result": build_result(
+                        a,
+                        b,
+                        la,
+                        lb,
+                        stored_turns(db, company["cik"], la),
+                        stored_turns(db, company["cik"], lb),
+                        company["name"],
+                    ),
                 }
             ],
             on_conflict="cik,period_a,period_b,analysis_version",
