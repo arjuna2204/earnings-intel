@@ -88,7 +88,7 @@ function PlanForm({
   return (
     <div ref={box} role="dialog" aria-label={`Plan a buy of ${ticker}`} className="absolute right-0 z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-border bg-background p-5 shadow-xl">
       <p className="text-[17px] font-semibold">Plan a buy of {ticker}</p>
-      <p className="mt-1 text-[13px] text-muted">Today {usd(price)}. You&apos;ll get a push when it reaches the zone, and on decision day if it never does.</p>
+      <p className="mt-1 text-[13px] text-muted">Today {usd(price)}. You&apos;ll get a Claude notification and an email when it reaches the zone, and on decision day if it never does.</p>
       <div className="mt-4 grid grid-cols-2 gap-3 text-[13px] font-medium">
         <label>
           Buy if it dips (%)

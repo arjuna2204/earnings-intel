@@ -52,7 +52,7 @@ export default function BuyPlans() {
         <div className="mt-4 rounded-2xl bg-card px-6 py-6">
           <p className="font-semibold">No open plans</p>
           <p className="mt-1 max-w-xl text-[15px] text-muted">
-            On any company page, tap <b className="text-foreground">Plan a buy</b>. Pick how far it has to dip and when you want to decide by, and you&apos;ll get a push for either.
+            On any company page, tap <b className="text-foreground">Plan a buy</b>. Pick how far it has to dip and when you want to decide by, and Claude will notify and email you for either.
           </p>
         </div>
       )}
