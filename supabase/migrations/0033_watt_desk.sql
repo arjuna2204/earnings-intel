@@ -1,4 +1,4 @@
--- Watt Street desk (owner only): the daily research scan's news items -> scored ideas -> a cited report
+-- Watt Street desk (readable at /watt; only the owner approves): the daily research scan's news items -> scored ideas -> a cited report
 -- once the owner approves one. No trading. Server-only like every other table (RLS on, no public policies).
 
 create table if not exists public.watt_items (

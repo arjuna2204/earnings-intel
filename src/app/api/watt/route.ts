@@ -6,9 +6,8 @@ import { isOwner } from "@/lib/owner";
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const fail = (error: string, status: number) => Response.json({ error }, { status, headers: NO_STORE });
 
-/** The owner's Watt Street desk: ideas to review, approved ones with their reports, and recent news. */
-export async function GET(req: NextRequest) {
-  if (!(await isOwner(req))) return fail("Owner only", 401);
+/** The Watt Street desk, for anyone: open ideas, approved ones with their reports, and recent news. Changing anything is owner only (PATCH). */
+export async function GET() {
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const [ideas, items] = await Promise.all([
     select<{ id: number; score: unknown; status: string }>("theses", {

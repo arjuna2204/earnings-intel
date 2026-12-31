@@ -3,7 +3,7 @@ import WattDesk from "@/components/WattDesk";
 
 export const metadata: Metadata = { title: "Watt Street desk", robots: { index: false, follow: false } };
 
-/** The owner's private idea list. Not linked from the public site; the data needs the owner cookie. */
+/** Anyone with the link can read it; only the owner can approve or reject. Not in the menu or search engines. */
 export default function WattPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-20 pt-8 sm:pt-12">

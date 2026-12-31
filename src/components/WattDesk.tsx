@@ -42,7 +42,7 @@ const REPORT_WAIT_MS = 15 * 60 * 1000; // after this, offer to start it again
 
 const button = "rounded-full px-4 py-2 text-[14px] font-semibold disabled:opacity-50";
 
-/** Ideas to review, approved ideas with their reports, and the news behind them. Owner only. */
+/** Ideas to review, approved ideas with their reports, and the news behind them. Anyone can read; the buttons are the owner's. */
 export default function WattDesk() {
   const owner = useOwner();
   const [data, setData] = useState<Data | null>(null);
@@ -64,28 +64,18 @@ export default function WattDesk() {
     [],
   );
   useEffect(() => {
-    if (owner) void load();
-  }, [owner, load]);
+    void load();
+  }, [load]);
 
   const written = new Set(data?.reports.map((r) => r.thesis_id));
   const waiting = (i: Idea) => i.status === "approved" && !written.has(i.id) && loadedAt - Date.parse(i.reviewed_at ?? "") < REPORT_WAIT_MS;
   const anyWaiting = Boolean(data?.ideas.some(waiting));
   useEffect(() => {
-    if (!anyWaiting) return;
+    if (!owner || !anyWaiting) return;
     const t = setInterval(() => void load(), 20_000);
     return () => clearInterval(t);
-  }, [anyWaiting, load]);
+  }, [owner, anyWaiting, load]);
 
-  if (owner === null) return <div className="skeleton mt-8 h-40" />;
-  if (!owner)
-    return (
-      <p className="mt-4 text-[15px] text-muted">
-        This page is private.{" "}
-        <Link href="/owner" className="font-semibold text-foreground hover:underline">
-          Unlock this browser
-        </Link>
-      </p>
-    );
   if (!data) return error ? <p className="mt-6 text-[15px] text-down-ink">{error}</p> : <div className="skeleton mt-8 h-40" />;
 
   const toReview = data.ideas.filter((i) => i.status === "candidate" && i.direction !== "avoid");
@@ -96,7 +86,7 @@ export default function WattDesk() {
   return (
     <>
       <p className="mt-2 text-[15px] text-muted">
-        A screen, not advice: each idea compares one valuation number with similar companies. Approving one writes a short cited report (about 2–4 cents). Nothing is traded.
+        A screen, not advice: each idea compares one valuation number with similar companies. {owner && "Approving one writes a short cited report (about 2–4 cents). "}Nothing is traded.
       </p>
       {error && (
         <p role="alert" className="mt-4 text-[14px] text-down-ink">
@@ -106,7 +96,7 @@ export default function WattDesk() {
 
       <Section title="To review">
         {toReview.length ? (
-          toReview.map((i) => <Review key={i.id} idea={i} news={news(i)} error={failed[i.id]} setFailed={setFailed} reload={load} />)
+          toReview.map((i) => <Review key={i.id} idea={i} news={news(i)} owner={owner === true} error={failed[i.id]} setFailed={setFailed} reload={load} />)
         ) : (
           <p className="rounded-2xl bg-card px-6 py-6 text-[15px] text-muted">No ideas right now. New ones appear after the morning update when the news and the numbers line up.</p>
         )}
@@ -115,7 +105,7 @@ export default function WattDesk() {
       {approved.length > 0 && (
         <Section title="Approved">
           {approved.map((i) => (
-            <Approved key={i.id} idea={i} report={data.reports.find((r) => r.thesis_id === i.id)} waiting={waiting(i)} error={failed[i.id]} setFailed={setFailed} reload={load} />
+            <Approved key={i.id} idea={i} report={data.reports.find((r) => r.thesis_id === i.id)} waiting={waiting(i)} owner={owner === true} error={failed[i.id]} setFailed={setFailed} reload={load} />
           ))}
         </Section>
       )}
@@ -163,7 +153,7 @@ function Heading({ idea }: { idea: Idea }) {
   );
 }
 
-type CardProps = { idea: Idea; error?: string; setFailed: Dispatch<SetStateAction<Record<number, string>>>; reload: () => Promise<void> };
+type CardProps = { idea: Idea; owner: boolean; error?: string; setFailed: Dispatch<SetStateAction<Record<number, string>>>; reload: () => Promise<void> };
 
 function useAct({ idea: { id }, setFailed, reload }: CardProps) {
   const [busy, setBusy] = useState(false);
@@ -184,7 +174,7 @@ function useAct({ idea: { id }, setFailed, reload }: CardProps) {
 }
 
 function Review({ news, ...card }: CardProps & { news: Item[] }) {
-  const { idea, error } = card;
+  const { idea, owner, error } = card;
   const { busy, act } = useAct(card);
   return (
     <article className="rounded-2xl bg-card px-6 py-5">
@@ -196,14 +186,16 @@ function Review({ news, ...card }: CardProps & { news: Item[] }) {
           {x.deadline_note && <b className="text-foreground"> {x.deadline_note}</b>}
         </p>
       ))}
-      <div className="mt-4 flex gap-2">
-        <button type="button" disabled={busy} onClick={() => act("approve")} className={`${button} bg-foreground text-background`}>
-          Approve and write report
-        </button>
-        <button type="button" disabled={busy} onClick={() => act("reject")} className={`${button} bg-card-strong`}>
-          Reject
-        </button>
-      </div>
+      {owner && (
+        <div className="mt-4 flex gap-2">
+          <button type="button" disabled={busy} onClick={() => act("approve")} className={`${button} bg-foreground text-background`}>
+            Approve and write report
+          </button>
+          <button type="button" disabled={busy} onClick={() => act("reject")} className={`${button} bg-card-strong`}>
+            Reject
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className="mt-3 text-[13px] text-down-ink">
           {error}
@@ -214,7 +206,7 @@ function Review({ news, ...card }: CardProps & { news: Item[] }) {
 }
 
 function Approved({ report, waiting, ...card }: CardProps & { report?: Report; waiting: boolean }) {
-  const { idea, error } = card;
+  const { idea, owner, error } = card;
   const { busy, act } = useAct(card);
   return (
     <article className="rounded-2xl bg-card px-6 py-5">
@@ -224,7 +216,9 @@ function Approved({ report, waiting, ...card }: CardProps & { report?: Report; w
       ) : (
         <>
           <p className="mt-3 text-[15px] leading-relaxed">{idea.rationale}</p>
-          {waiting && !error ? (
+          {!owner ? (
+            <p className="mt-3 text-[14px] text-muted">The report isn&apos;t ready yet.</p>
+          ) : waiting && !error ? (
             <p role="status" className="mt-3 text-[14px] text-muted">
               Writing the report. This takes a few minutes; you can close the page.
             </p>

@@ -1,4 +1,4 @@
-"""Watt Street desk (owner only): turns the daily energy-research scan into scored stock ideas.
+"""Watt Street desk (anyone can read it at /watt; only the owner can approve or reject): turns the daily energy-research scan into scored stock ideas.
 
 The scan (a scheduled Claude task) stores its news items in `watt_items`. Every night, for each stock
 those items mention:
