@@ -27,7 +27,8 @@ from ei.config import Settings
 from ei.db import Db
 
 log = logging.getLogger(__name__)
-HISTORY_FROM = 2016  # 10-Ks and transcripts from this fiscal year on (history trimmed to 10 years; see ops/trim-history)
+# 10-Ks and transcripts from this fiscal year on (history trimmed to 10 years; see ops/trim-history)
+HISTORY_FROM = 2016
 TRANSCRIPT_QUARTERS = 12
 USER_RESERVE = 0  # use the whole free transcript allowance (25/day) for history
 

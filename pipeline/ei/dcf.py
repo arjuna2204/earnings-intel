@@ -608,12 +608,32 @@ def run_dcf(db: Db, company: dict[str, Any], today: date | None = None) -> dict[
     }
 
 
-def run_all(settings: Any, tickers: list[str] | None = None) -> dict[str, Any]:
+def is_stale(model: dict[str, Any] | None, company: dict[str, Any], today: date) -> bool:
+    """Whether a saved DCF needs redoing: none yet, an older method, or the share price has moved on.
+    Companies without a DCF value (banks, too little data) have no price to compare: once a day."""
+    if not model or model.get("version") != VERSION:
+        return True
+    if model.get("price") is None:
+        return str(model.get("created_at") or "")[:10] < today.isoformat()
+    price = (company.get("valuation") or {}).get("price")
+    return price is not None and abs(float(model["price"]) - float(price)) > 1e-6
+
+
+def run_all(settings: Any, tickers: list[str] | None = None, stale_only: bool = False) -> dict[str, Any]:
+    """stale_only: just the companies whose price changed since their DCF (the daily run). It can't wait for
+    the run's own "new trading day": the price catch-up run usually loads the new day first."""
     db = Db(settings.supabase_url, settings.supabase_secret_key)
     etfs = {r["sector_etf"] for r in db.select("companies", {"select": "sector_etf"}) if r.get("sector_etf")} | {"SPY"}
+    models: dict[Any, dict[str, Any]] = {}
+    if stale_only:
+        cols = "cik,version,created_at,price:assumptions->price->>value"
+        models = {m["cik"]: m for m in db.select_all("dcf_models", {"select": cols, "order": "cik"})}
+    today = date.today()
     out = {}
     for c in db.select("companies", {"select": "*"}):
         if c["ticker"] in etfs or (tickers and c["ticker"] not in tickers):
+            continue
+        if stale_only and not is_stale(models.get(c["cik"]), c, today):
             continue
         try:
             out[c["ticker"]] = run_dcf(db, c)

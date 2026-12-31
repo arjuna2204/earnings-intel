@@ -40,6 +40,26 @@ class RateLimiter:
             self._next = now + self._interval * rate_share()
 
 
+class RefusalGuard:
+    """Tells "this site is refusing us" from "this one page doesn't exist" when both answer 403.
+    After `limit` refusals with no success at all, the site is refusing us: stop asking."""
+
+    def __init__(self, limit: int = 8) -> None:
+        self._limit = limit
+        self._refused = 0
+        self._ok = False
+
+    def saw(self, status: int) -> None:
+        if status == 200:
+            self._ok = True
+        elif status == 403:
+            self._refused += 1
+
+    @property
+    def refused(self) -> bool:
+        return not self._ok and self._refused >= self._limit
+
+
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 

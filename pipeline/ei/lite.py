@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from ei.db import Db
-from ei.http import RateLimiter, get_with_retries
+from ei.http import RateLimiter, RefusalGuard, get_with_retries
 from ei.sec import SecClient
 from ei.sectors import classify
 from ei.xbrl.derive import derive_all, reprice, valuation_snapshot
@@ -42,19 +42,23 @@ def _sym(ticker: str) -> str:
 class Cboe:
     def __init__(self) -> None:
         self._client = httpx.Client(
-            timeout=30, headers={"User-Agent": "Mozilla/5.0 (research tool)"}, follow_redirects=True
+            timeout=30, headers={"User-Agent": "EarningsIntel/1.0 (research)"}, follow_redirects=True
         )
         self._limiter = RateLimiter(rate=1.5)  # Cboe throttles bursts (429s after ~500 fast requests)
+        self.guard = RefusalGuard()
 
     def close(self) -> None:
         self._client.close()
 
     def quote(self, ticker: str) -> tuple[float, str] | None:
         """(last price, ISO date) from the delayed quote."""
+        if self.guard.refused:
+            return None
         try:
             r = get_with_retries(self._client, QUOTE_URL.format(symbol=_sym(ticker)), limiter=self._limiter, attempts=4)
         except httpx.HTTPError:
             return None  # throttled or down: keep yesterday's price rather than failing the company
+        self.guard.saw(r.status_code)
         if r.status_code != 200:
             return None
         d = r.json().get("data") or {}
@@ -64,6 +68,8 @@ class Cboe:
         return float(px), _trade_day()
 
     def history(self, ticker: str) -> list[tuple[str, float]]:
+        if self.guard.refused:
+            return []
         try:
             r = get_with_retries(self._client, HIST_URL.format(symbol=_sym(ticker)), limiter=self._limiter, attempts=4)
         except httpx.HTTPError:
@@ -206,7 +212,8 @@ def run(
                             if isinstance(mc, (int, float)) and isinstance(ni, (int, float)) and ni > 0
                             else None
                         )
-                    stats["repriced"] += 1
+                    if q:
+                        stats["repriced"] += 1
                 snap["return_1y"] = _ret_1y(hist)
                 rows.append(
                     {
@@ -237,4 +244,4 @@ def run(
     finally:
         sec.close()
         cboe.close()
-    return {**stats, "errors_sample": dict(list(errors.items())[:8])}
+    return {**stats, "cboe_refused": cboe.guard.refused, "errors_sample": dict(list(errors.items())[:8])}

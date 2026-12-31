@@ -109,9 +109,10 @@ History grows every morning within the free limits (transcripts: Alpha Vantage, 
 
 ### What runs each day (and what doesn't)
 The daily job does only what changed:
-- **Prices** download only after a new trading day (checked with one S&P 500 request); valuation multiples are moved to the new price in code.
+- **Prices** download only after a new trading day, the most out-of-date companies first (checked with one S&P 500 request); valuation multiples are moved to the new price in code.
 - **Filings:** one quick EDGAR check per company; financials are fully re-read only for companies that filed a new 10-K/10-Q. New Form 4s go straight to insider trades.
-- **DCFs, stats & risk, options** run only after a new trading day.
+- **DCFs and stats & risk** redo only companies whose latest price is newer than their saved numbers; **options** are read once per trading day. If Cboe refuses the requests, the run says so and stops asking.
+- **If a step fails**, the later steps still run, then the whole run ends red and lists what failed.
 - **13F fund holdings** download only when the SEC publishes a new quarter; **sector growth** refreshes monthly.
 - **Earnings calendar** on weekdays; **backtest** weekly on Sundays.
 - New stocks (10 largest not yet loaded) and Street data / latest calls (biggest first) run every day.

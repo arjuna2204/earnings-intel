@@ -135,26 +135,26 @@ jobs:
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'tickers'
         working-directory: pipeline
         run: |
-          python -m ei.cli tickers || echo "::warning::ticker list refresh failed"
+          bash scripts/step.sh "ticker list refresh failed" python -m ei.cli tickers
       - name: Refresh tracked companies (only what changed; no Alpha Vantage)
         id: refresh
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'refresh'
         working-directory: pipeline
         run: |
-          python -m ei.cli refresh || echo "::warning::refresh failed"
+          bash scripts/step.sh "refresh failed" python -m ei.cli refresh
       - name: Rank all stocks by size and load the next 10 largest (free)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'autoload'
         working-directory: pipeline
         run: |
-          python -m ei.cli universe || echo "::warning::size ranking failed"
-          python -m ei.cli autoload --n 10 || echo "::warning::autoload failed"
+          bash scripts/step.sh "size ranking failed" python -m ei.cli universe
+          bash scripts/step.sh "autoload failed" python -m ei.cli autoload --n 10
       - name: Upcoming earnings dates (1 Alpha Vantage request)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'earnings-calendar'
         working-directory: pipeline
         run: |
           # report dates are announced on business days; weekends keep the request for Street data
           if [ "$(TZ=America/New_York date +%u)" -le 5 ] || [ "${{ inputs.command }}" = "earnings-calendar" ]; then
-            python -m ei.cli earnings-calendar || echo "::warning::earnings calendar refresh failed"
+            bash scripts/step.sh "earnings calendar refresh failed" python -m ei.cli earnings-calendar
           else
             echo "Weekend: earnings calendar unchanged, skipped"
           fi
@@ -164,32 +164,32 @@ jobs:
         env:
           FASTEMBED_CACHE_PATH: /home/runner/.cache/fastembed
         run: |
-          python -m ei.cli coverage || echo "::warning::coverage stopped early"
+          bash scripts/step.sh "coverage stopped early" python -m ei.cli coverage
       - name: Institutional holders when the SEC publishes a new quarter (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'ownership'
         working-directory: pipeline
         run: |
           # insider trades are picked up during the refresh step (only companies with new Form 4s)
-          if [ "${{ inputs.command }}" = "ownership" ]; then python -m ei.cli insiders || echo "::warning::insider refresh failed"; fi
-          python -m ei.cli holders || echo "::warning::13F holders refresh failed"  # downloads only when the SEC publishes a new quarter
-      - name: Sector growth and DCFs, after a new trading day (free, no AI)
-        if: (((github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily') && steps.refresh.outputs.new_trading_day == 'true') || inputs.command == 'dcf'
-        working-directory: pipeline
-        run: |
-          python -m ei.cli sector-growth || echo "::warning::sector growth refresh failed; DCFs use the last saved rates"
-          python -m ei.cli dcf || echo "::warning::dcf failed"
-      - name: Options, after a new trading day (free, no AI)
-        if: (((github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily') && steps.refresh.outputs.new_trading_day == 'true') || inputs.command == 'risk-options'
-        working-directory: pipeline
-        run: |
-          python -m ei.cli options || echo "::warning::options refresh failed"
-      - name: Sector check, and risk stats that are missing or older than the latest prices (free, no AI)
+          if [ "${{ inputs.command }}" = "ownership" ]; then bash scripts/step.sh "insider refresh failed" python -m ei.cli insiders; fi
+          bash scripts/step.sh "13F holders refresh failed" python -m ei.cli holders  # downloads only when the SEC publishes a new quarter
+      - name: Sector growth, and DCFs whose share price changed (free, no AI)
         # by staleness, not this run's "new trading day": the price catch-up run often loads the new day first
+        if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'dcf'
+        working-directory: pipeline
+        run: |
+          bash scripts/step.sh "sector growth refresh failed; DCFs use the last saved rates" python -m ei.cli sector-growth
+          bash scripts/step.sh "dcf failed" python -m ei.cli dcf ${{ inputs.command != 'dcf' && '--stale' || '' }}
+      - name: Options not read since the latest trading day (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'risk-options'
         working-directory: pipeline
         run: |
-          python -m ei.cli fix-sectors || echo "::warning::sector check failed"
-          python -m ei.cli risk --stale || echo "::warning::risk stats refresh failed"
+          bash scripts/step.sh "options refresh failed" python -m ei.cli options ${{ inputs.command != 'risk-options' && '--stale' || '' }}
+      - name: Sector check, and risk stats that are missing or older than the latest prices (free, no AI)
+        if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'risk-options'
+        working-directory: pipeline
+        run: |
+          bash scripts/step.sh "sector check failed" python -m ei.cli fix-sectors
+          bash scripts/step.sh "risk stats refresh failed" python -m ei.cli risk --stale
       - name: Write the brief and call comparison for companies that just reported (AI, budget-capped)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'auto-research'
         working-directory: pipeline
@@ -197,43 +197,43 @@ jobs:
         timeout-minutes: 78
         # if this step runs out of time, the free data steps below still run
         continue-on-error: true
-        run: FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed timeout --signal=INT 74m python -m ei.cli auto-research || echo "::warning::auto research stopped early"
+        run: FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed bash scripts/step.sh "auto research stopped early" timeout --signal=INT 74m python -m ei.cli auto-research
       - name: Basic data for the 500 largest companies (prices daily, financials Sundays; free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli lite || echo "::warning::basic-data refresh failed"
+        run: bash scripts/step.sh "basic-data refresh failed" python -m ei.cli lite
       - name: Buy-plan reminders, after prices update (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli plans || echo "::warning::buy-plan check failed"
+        run: bash scripts/step.sh "buy-plan check failed" python -m ei.cli plans
       - name: Post-earnings recaps (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli recap || echo "::warning::recaps failed"
+        run: bash scripts/step.sh "recaps failed" python -m ei.cli recap
       - name: Company events from new 8-Ks (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli events || echo "::warning::events failed"
+        run: bash scripts/step.sh "events failed" python -m ei.cli events
       - name: Customers and suppliers from new 10-Ks (about 1 cent of AI per new 10-K)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli supply || echo "::warning::supply chain failed"
+        run: bash scripts/step.sh "supply chain failed" python -m ei.cli supply
       - name: Executive pay and 5% holders, new filings only (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli proxy || echo "::warning::proxy/13D-G failed"
+        run: bash scripts/step.sh "proxy/13D-G failed" python -m ei.cli proxy
       - name: Short interest from FINRA (free; new data twice a month)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli short-interest || echo "::warning::short interest failed"
+        run: bash scripts/step.sh "short interest failed" python -m ei.cli short-interest
       - name: Macro data from FRED (Treasury, NY Fed, BLS, Cboe; free, no key)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli macro || echo "::warning::macro failed"
+        run: bash scripts/step.sh "macro failed" python -m ei.cli macro
       - name: Data-quality checks (free, no AI; about 1 minute)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
-        run: python -m ei.cli quality || echo "::warning::quality checks failed"
+        run: bash scripts/step.sh "quality checks failed" python -m ei.cli quality
       - name: Backtest, weekly on Sundays (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'backtest'
         working-directory: pipeline
@@ -242,8 +242,8 @@ jobs:
         run: |
           # weekly (Sundays): results barely move day to day
           if [ "$(TZ=America/New_York date +%u)" = "7" ] || [ "${{ inputs.command }}" = "backtest" ]; then
-            python -m ei.cli backtest-collect --max-annual 120 || echo "::warning::backtest collection stopped early"
-            python -m ei.cli backtest-run || echo "::warning::backtest run failed"
+            bash scripts/step.sh "backtest collection stopped early" python -m ei.cli backtest-collect --max-annual 120
+            bash scripts/step.sh "backtest run failed" python -m ei.cli backtest-run
           else
             echo "Backtest runs on Sundays; skipped"
           fi
@@ -251,8 +251,22 @@ jobs:
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
         run: |
-          python -m ei.cli daily-mark done ${{ inputs.job_id || '' }} || true
+          FAILED="$RUNNER_TEMP/failed-steps"
+          if [ -s "$FAILED" ]; then
+            python -m ei.cli daily-mark failed ${{ inputs.job_id || '' }} --note "$(paste -sd ';' "$FAILED")" || true
+          else
+            python -m ei.cli daily-mark done ${{ inputs.job_id || '' }} || true
+          fi
       - name: Retry paused loads
         if: (github.event_name == 'schedule' && github.event.schedule == '41 */6 * * *') || inputs.command == 'retry-deferred'
         working-directory: pipeline
         run: python -m ei.cli retry-deferred
+      - name: Fail the run if any step above failed
+        # every step still gets its turn; this only makes the run show red (and GitHub email about it)
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/failed-steps" ]; then
+            { echo "### Steps that failed"; sed 's/^/- /' "$RUNNER_TEMP/failed-steps"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Failed: $(paste -sd ';' "$RUNNER_TEMP/failed-steps")"
+            exit 1
+          fi
