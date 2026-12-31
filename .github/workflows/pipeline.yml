@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "daily | analyze | calls | brief | peers | backtest | dcf | tickers | refresh | autoload | coverage | risk-options | retry-deferred"
+        description: "daily | analyze | calls | brief | peers | backtest | dcf | tickers | refresh | autoload | coverage | risk-options | retry-deferred | watt-score | watt-report"
         required: true
         default: analyze
       ticker:
@@ -13,6 +13,9 @@ on:
         required: false
       job_id:
         description: "Job row id created by the website"
+        required: false
+      thesis_id:
+        description: "Watt Street idea id (for watt-report)"
         required: false
       period_a:
         description: "First quarter for calls, e.g. FY2025Q4"
@@ -40,7 +43,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: pipeline-${{ inputs.ticker || github.event_name }}
+  group: pipeline-${{ inputs.ticker || (inputs.thesis_id && format('watt-{0}', inputs.thesis_id)) || github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -91,6 +94,12 @@ jobs:
             *) ARGS+=(--set "$PEER_SET") ;;
           esac
           python -m ei.cli peers "$TICKER" "${ARGS[@]}"
+      - name: Write a Watt Street report (approved idea only; AI, 2-4 cents)
+        if: github.event_name == 'workflow_dispatch' && inputs.command == 'watt-report'
+        working-directory: pipeline
+        env:
+          THESIS_ID: ${{ inputs.thesis_id }}
+        run: python -m ei.cli watt-report "$THESIS_ID"
       - name: Write brief
         if: github.event_name == 'workflow_dispatch' && inputs.command == 'brief'
         working-directory: pipeline
@@ -206,6 +215,10 @@ jobs:
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
         run: bash scripts/step.sh "buy-plan check failed" python -m ei.cli plans
+      - name: Watt Street ideas from the past week's research scans (free, no AI)
+        if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'watt-score'
+        working-directory: pipeline
+        run: bash scripts/step.sh "Watt Street scoring failed" python -m ei.cli watt-score
       - name: Post-earnings recaps (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline

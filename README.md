@@ -112,6 +112,7 @@ The daily job does only what changed:
 - **Prices** download only after a new trading day, the most out-of-date companies first (checked with one S&P 500 request); valuation multiples are moved to the new price in code.
 - **Filings:** one quick EDGAR check per company; financials are fully re-read only for companies that filed a new 10-K/10-Q. New Form 4s go straight to insider trades.
 - **DCFs and stats & risk** redo only companies whose latest price is newer than their saved numbers; **options** are read once per trading day. If Cboe refuses the requests, the run says so and stops asking.
+- **Watt Street ideas** (owner only, at `/watt`): the past week's research-scan news in `watt_items` is scored against comparable companies. No AI until you approve an idea; the report then costs about 2–4¢. Nothing is traded.
 - **If a step fails**, the later steps still run, then the whole run ends red and lists what failed.
 - **13F fund holdings** download only when the SEC publishes a new quarter; **sector growth** refreshes monthly.
 - **Earnings calendar** on weekdays; **backtest** weekly on Sundays.

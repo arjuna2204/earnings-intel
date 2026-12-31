@@ -5,12 +5,13 @@ const WORKFLOW = "pipeline.yml";
 
 /** Start the background pipeline in GitHub Actions. */
 export async function dispatchPipeline(inputs: {
-  command: "analyze" | "calls" | "brief" | "peers" | "tickers" | "refresh" | "daily" | "retry-deferred";
+  command: "analyze" | "calls" | "brief" | "peers" | "tickers" | "refresh" | "daily" | "retry-deferred" | "watt-report";
   ticker?: string;
   job_id?: number;
   period_a?: string;
   period_b?: string;
   peer_set?: string;
+  thesis_id?: number;
 }) {
   const token = process.env.GH_DISPATCH_TOKEN || process.env.GITHUB_DISPATCH_TOKEN;
   if (!token) throw new Error("The GitHub token (GH_DISPATCH_TOKEN) is not set in Vercel");
