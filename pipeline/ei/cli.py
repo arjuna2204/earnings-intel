@@ -121,6 +121,10 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--job-id", type=int, default=None)
     pr.add_argument("--set", default=None, help="comma-separated peer tickers (edited list)")
     pr.add_argument("--n", type=int, default=None, help="re-pick automatically with this many peers")
+    bc = sub.add_parser(
+        "brief-cases-check", help="one combined brief+cases call on a company's latest facts; saves nothing"
+    )
+    bc.add_argument("ticker")
     br = sub.add_parser("brief")
     br.add_argument("ticker")
     br.add_argument("period_a")
@@ -380,6 +384,62 @@ def main(argv: list[str] | None = None) -> int:
         report = run_report(settings, args.thesis_id)
         print(json.dumps(report))
         return int(not report["ok"])
+    elif args.cmd == "brief-cases-check":
+        from datetime import date as _date
+
+        from ei.ai import AiClient
+        from ei.db import Db
+        from ei.filings import brief as brief_mod
+        from ei.filings.cases import case_facts, scenario_numbers
+
+        db = Db(settings.supabase_url, settings.supabase_secret_key)
+        company = db.select("companies", {"ticker": f"eq.{args.ticker.upper()}", "select": "*"})[0]
+        latest = db.select(
+            "briefs",
+            {
+                "cik": f"eq.{company['cik']}",
+                "select": "period_a,period_b,inputs,claims",
+                "order": "period_b.desc,created_at.desc",
+                "limit": "1",
+            },
+        )[0]
+        old_cases = db.select("stock_cases", {"cik": f"eq.{company['cik']}", "select": "claims,cost_usd"})
+        bfacts = latest["inputs"]["facts"]
+        numbers = scenario_numbers(db, company, _date.today())
+        cfacts = case_facts(db, company, numbers, bfacts) if numbers else bfacts
+        out = brief_mod.write_brief_and_cases(
+            AiClient(settings.anthropic_api_key, db, batch=False),
+            bfacts,
+            cfacts,
+            company["name"],
+            latest["period_a"],
+            latest["period_b"],
+            company["cik"],
+        )
+        print(
+            json.dumps(
+                {
+                    "ticker": company["ticker"],
+                    "cost_usd": out["brief"]["cost_usd"],
+                    "brief": {
+                        "kept": len(out["brief"]["claims"]),
+                        "dropped": len(out["brief"]["dropped"]),
+                        "before": len(latest["claims"]),
+                    },
+                    "cases": {
+                        "kept": len(out["cases"]["claims"]),
+                        "dropped": len(out["cases"]["dropped"]),
+                        "before": len(old_cases[0]["claims"]) if old_cases else None,
+                    },
+                    "brief_claims": [f"{c['section']}: {c['text']}" for c in out["brief"]["claims"]],
+                    "case_claims": [f"{c['section']}: {c['text']}" for c in out["cases"]["claims"]],
+                    "dropped": [
+                        f"{d['section']}: {d['reason']}" for d in out["brief"]["dropped"] + out["cases"]["dropped"]
+                    ],
+                },
+                indent=1,
+            )
+        )
     elif args.cmd == "brief":
         from ei.filings.run import run_brief
 
