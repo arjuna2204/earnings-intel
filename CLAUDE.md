@@ -21,9 +21,9 @@ A free research site for individual investors: "Finance sites show you the numbe
 ## AI and budget (important)
 
 - AI is capped at $10 a month; auto-research stops at $7 a month. The budget is checked before every call, and every call is logged in `ai_spend`.
-- Haiku reads filings and calls; Sonnet writes only the brief and the bull/base/bear cases. `verify.py` drops any quote not found in the filing, and `verify_claims` drops any brief or case sentence whose numbers aren't in its cited facts.
+- Haiku reads filings and calls, once per filing (cached in `filing_analysis`); Sonnet writes the brief and the bull/base/bear cases in one call (`prompts/brief_cases.v1.md`, `write_brief_and_cases`). The cases-only call remains for companies without scenario values. `verify.py` drops any quote not found in the filing, and `verify_claims` drops any brief or case sentence whose numbers aren't in its cited facts.
 - The nightly run sends AI calls through the Batches API at half price (`EI_AI_BATCH=1`, six companies at once, a normal call after 4 minutes if a batch is slow). In December 2026, 413 of 492 calls were batched and the month cost $2.55. Visitor-started runs use normal calls.
-- Cost ideas not done yet: write the brief and cases in one Sonnet call; reuse each quarter's extraction instead of re-reading the year-ago quarter; tighter output limits.
+- Cost idea not done yet: tighter output limits.
 - Anything that adds AI calls needs a cost estimate first.
 
 ## Owner-only features
@@ -54,5 +54,5 @@ From the repo root: `npx next typegen && npx tsc --noEmit`, `npm run lint`, `nod
 ## Open items
 
 - Decide what "finished" means for Earnings Intel (for example: briefs for the companies he cares about, two weeks with no failed nightly runs, the redesign reviewed).
-- The cost ideas above.
+- NVDA's bull/base/bear values are all far above today's price (bear +82%) with a forward P/E of 8.7x vs a 3-year median of 26x: check the EPS estimates and price history for a split or scaling problem.
 - Buy plans v2 ideas: suggest a plan automatically when a saved stock jumps 8% or more on high volume, and show the jump test on the backtest page.
