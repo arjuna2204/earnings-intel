@@ -18,7 +18,8 @@ async function secret(): Promise<Secret | null> {
   return rows[0]?.owner_key_hash && rows[0]?.owner_key_salt ? rows[0] : null;
 }
 
-function same(a: string, b: string): boolean {
+/** Compares two secrets without leaking, through timing, how much of a guess was right. */
+export function same(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);

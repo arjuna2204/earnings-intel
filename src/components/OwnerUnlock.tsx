@@ -20,7 +20,11 @@ export default function OwnerUnlock() {
           <Link href="/my-stocks#plans" className="font-semibold text-foreground hover:underline">
             My stocks
           </Link>
-          , and <b className="text-foreground">Plan a buy</b> shows on every company page.
+          , and <b className="text-foreground">Plan a buy</b> shows on every company page. Your energy ideas are on the{" "}
+          <Link href="/watt" className="font-semibold text-foreground hover:underline">
+            Watt Street desk
+          </Link>
+          .
         </p>
         <button
           type="button"

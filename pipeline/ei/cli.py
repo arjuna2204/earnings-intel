@@ -111,6 +111,9 @@ def main(argv: list[str] | None = None) -> int:
     btc = sub.add_parser("backtest-collect")
     btc.add_argument("--max-annual", type=int, default=40)
     sub.add_parser("backtest-run")
+    sub.add_parser("watt-score", help="score the past week of Watt Street items (free, no AI)")
+    wr = sub.add_parser("watt-report", help="write the report for an approved Watt Street idea (AI, 2-4 cents)")
+    wr.add_argument("thesis_id", type=int)
     pr = sub.add_parser("peers")
     pr.add_argument("ticker")
     pr.add_argument("--job-id", type=int, default=None)
@@ -354,6 +357,18 @@ def main(argv: list[str] | None = None) -> int:
 
         override = [t for t in args.set.split(",") if t.strip()] if args.set else None
         print(json.dumps(run_peers(settings, args.ticker, job_id=args.job_id, override=override, n=args.n)))
+    elif args.cmd == "watt-score":
+        from ei.db import Db
+        from ei.jobs import _today_et
+        from ei.watt import score
+
+        print(json.dumps(score(Db(settings.supabase_url, settings.supabase_secret_key), _today_et())))
+    elif args.cmd == "watt-report":
+        from ei.watt import run_report
+
+        report = run_report(settings, args.thesis_id)
+        print(json.dumps(report))
+        return int(not report["ok"])
     elif args.cmd == "brief":
         from ei.filings.run import run_brief
 

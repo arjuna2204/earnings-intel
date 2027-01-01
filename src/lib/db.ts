@@ -86,6 +86,18 @@ export async function upsert<T>(table: string, row: Record<string, unknown>, onC
   return rows[0];
 }
 
+/** Add rows, leaving any that already exist exactly as they are. Returns how many were new. */
+export async function insertNew(table: string, rows: Record<string, unknown>[], onConflict: string): Promise<number> {
+  const { base, headers } = config();
+  const res = await fetch(`${base}/${table}?on_conflict=${encodeURIComponent(onConflict)}`, {
+    method: "POST",
+    headers: { ...headers, Prefer: "return=representation,resolution=ignore-duplicates" },
+    body: JSON.stringify(rows),
+    cache: "no-store",
+  });
+  return ((await (await check(res, `insert ${table}`)).json()) as unknown[]).length;
+}
+
 export async function update(table: string, match: Record<string, string | number>, values: Record<string, unknown>) {
   const { base, headers } = config();
   const params = new URLSearchParams(Object.entries(match).map(([k, v]) => [k, `eq.${v}`]));

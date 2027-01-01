@@ -8,7 +8,7 @@ export default function OwnerPage() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 pb-20 pt-16">
       <h1 className="text-[32px] tracking-tight">Owner</h1>
-      <p className="mt-2 text-[15px] text-muted">Unlocks your buy plans in this browser.</p>
+      <p className="mt-2 text-[15px] text-muted">Unlocks your buy plans and Watt Street desk in this browser.</p>
       <OwnerUnlock />
     </main>
   );

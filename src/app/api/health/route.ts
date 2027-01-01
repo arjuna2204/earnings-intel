@@ -16,6 +16,7 @@ export async function GET() {
             ? "legacy key (fine if it's the service_role one)"
             : "set, but unrecognized format"
       : false,
+    WATT_INGEST_SECRET: Boolean(process.env.WATT_INGEST_SECRET),
     GITHUB_TOKEN: Boolean(process.env.GH_DISPATCH_TOKEN || process.env.GITHUB_DISPATCH_TOKEN),
   };
 
