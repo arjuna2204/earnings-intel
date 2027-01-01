@@ -15,6 +15,7 @@ type Idea = {
   status: "candidate" | "approved";
   reviewed_at: string | null;
 };
+type Trade = { call: "buy" | "sell"; in_date: string; in_price: number; last_date: string; last_price: number; result: number; spy: number | null };
 type Item = {
   id: number;
   scan_date: string;
@@ -24,6 +25,7 @@ type Item = {
   source_url: string | null;
   deadline_note: string | null;
   not_scored: Record<string, string>;
+  trades: Record<string, Trade>;
 };
 type Fact = { text: string; url?: string | null };
 type Claim = { section: string; text: string; refs: string[] };
@@ -120,9 +122,8 @@ export default function WattDesk() {
         </Section>
       )}
 
-      <Section title="News from the last two weeks">
-        {data.items.length ? data.items.map((x) => <News key={x.id} item={x} />) : <p className="text-[15px] text-muted">No news has come in from the research scan yet.</p>}
-      </Section>
+      <Trades items={data.items} />
+      <NewsList items={data.items} />
     </>
   );
 }
@@ -273,17 +274,100 @@ function ReportView({ report }: { report: Report }) {
   );
 }
 
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const pct = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)}%`;
+const tone = (x: number) => (x > 0 ? "text-up-ink" : x < 0 ? "text-down-ink" : "");
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+/** What following each piece of news would have done since it was written. */
+function Trades({ items }: { items: Item[] }) {
+  const [all, setAll] = useState(false);
+  // the same call on the same stock and day is one trade, however many stories mentioned it
+  const seen = new Map<string, { ticker: string; written: string; t: Trade }>();
+  for (const x of items) for (const [ticker, t] of Object.entries(x.trades)) seen.set(`${ticker} ${t.call} ${t.in_date}`, { ticker, written: x.scan_date, t });
+  const rows = [...seen.values()].sort((a, b) => b.written.localeCompare(a.written) || a.ticker.localeCompare(b.ticker));
+  if (!rows.length) return null;
+  const spy = rows.flatMap((r) => (r.t.spy == null ? [] : [r.t.spy]));
+  const avg = mean(rows.map((r) => r.t.result));
+  return (
+    <Section title="If you had traded the news">
+      <p className="text-[15px] leading-relaxed">
+        {rows.length} trade{rows.length === 1 ? "" : "s"}, {rows.filter((r) => r.t.result > 0).length} ahead so far. The average result is <b className={tone(avg)}>{pct(avg)}</b>
+        {spy.length > 0 && <>, against {pct(mean(spy))} for the S&amp;P 500 over the same days</>}.
+      </p>
+      <p className="text-[13px] leading-relaxed text-muted">
+        Each trade goes in at the first market close on or after the day the news was written and is still held. Buy is for good news. Sell is for bad news and means betting against the stock. Dividends are included; trading
+        costs are not. What happened before doesn&apos;t predict what happens next.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-left text-[14px] tabular-nums">
+          <thead className="text-[13px] text-muted">
+            <tr>
+              <th className="py-2 pr-3 font-medium">Written</th>
+              <th className="py-2 pr-3 font-medium">Stock</th>
+              <th className="py-2 pr-3 font-medium">Trade</th>
+              <th className="py-2 pr-3 text-right font-medium">Price then</th>
+              <th className="py-2 pr-3 text-right font-medium">Latest</th>
+              <th className="py-2 pr-3 text-right font-medium">Result</th>
+              <th className="py-2 text-right font-medium">S&amp;P 500</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(all ? rows : rows.slice(0, 20)).map(({ ticker, written, t }) => (
+              <tr key={`${ticker}${t.call}${t.in_date}`} className="border-t border-border">
+                <td className="whitespace-nowrap py-2 pr-3">{day(written)}</td>
+                <td className="py-2 pr-3">
+                  <Ticker t={ticker} />
+                </td>
+                <td className="py-2 pr-3">{t.call === "buy" ? "Buy" : "Sell"}</td>
+                <td className="py-2 pr-3 text-right">${t.in_price.toFixed(2)}</td>
+                <td className="py-2 pr-3 text-right" title={`Close on ${day(t.last_date)}`}>
+                  ${t.last_price.toFixed(2)}
+                </td>
+                <td className={`py-2 pr-3 text-right font-semibold ${tone(t.result)}`}>{pct(t.result)}</td>
+                <td className="py-2 text-right text-muted">{t.spy == null ? "–" : pct(t.spy)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 20 && !all && <More n={rows.length} what="trades" onClick={() => setAll(true)} />}
+    </Section>
+  );
+}
+
+const More = ({ n, what, onClick }: { n: number; what: string; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className={`${button} bg-card-strong`}>
+    Show all {n} {what}
+  </button>
+);
+
+function NewsList({ items }: { items: Item[] }) {
+  const [all, setAll] = useState(false);
+  return (
+    <Section title="News">
+      {items.length ? (all ? items : items.slice(0, 20)).map((x) => <News key={x.id} item={x} />) : <p className="text-[15px] text-muted">No news has come in from the research scan yet.</p>}
+      {items.length > 20 && !all && <More n={items.length} what="stories" onClick={() => setAll(true)} />}
+    </Section>
+  );
+}
+
 function News({ item }: { item: Item }) {
   const skipped = Object.entries(item.not_scored);
   return (
     <article className="border-t border-border pt-4 text-[14px] leading-relaxed">
       <p className="text-[13px] text-muted">
-        {shortDay(item.scan_date)} · {item.theme}
+        {day(item.scan_date)} · {item.theme}
       </p>
       <p className="mt-1">
         {item.summary} <Source url={item.source_url} />
         {item.deadline_note && <b> {item.deadline_note}</b>}
       </p>
+      {Object.entries(item.trades).map(([t, r]) => (
+        <p key={t} className="mt-1 text-[13px]">
+          {r.call === "buy" ? "Buying" : "Selling"} <Ticker t={t} /> on this: <b className={tone(r.result)}>{pct(r.result)}</b> <span className="text-muted">so far</span>
+        </p>
+      ))}
       {skipped.map(([t, why]) => (
         <p key={t} className="mt-1 text-[13px] text-muted">
           <Ticker t={t} /> not scored: {why}.
