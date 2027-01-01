@@ -79,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("universe")
     lp = sub.add_parser("load-prices", help="price history for tickers (default: the chart-comparison ETFs)")
     lp.add_argument("tickers", nargs="*")
+    lp.add_argument("--recheck", action="store_true", help="re-adjust for dividends and splits even if up to date")
     dm = sub.add_parser("daily-mark")
     dm.add_argument("status", choices=["running", "done", "failed"])
     dm.add_argument("job_id", nargs="?", default=None)
@@ -248,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
         db = Db(settings.supabase_url, settings.supabase_secret_key)
         tp = TiingoProvider(settings.tiingo_api_key)
         try:
-            print(json.dumps({t: load_prices(db, tp, t) for t in (args.tickers or COMPARE_ETFS)}))
+            print(json.dumps({t: load_prices(db, tp, t, args.recheck) for t in (args.tickers or COMPARE_ETFS)}))
         finally:
             tp.close()
     elif args.cmd == "universe":

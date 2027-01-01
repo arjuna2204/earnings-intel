@@ -94,25 +94,28 @@ def _prev_business_day() -> date:
     return d
 
 
-def load_prices(db: Db, provider: PriceProvider, ticker: str) -> tuple[int, str]:
-    """Fetch only the days we don't already have. Returns (rows written, note)."""
+# Each price request also re-reads this many days, so a dividend or split since then is applied to older prices.
+PRICE_RECHECK_DAYS = 180
+
+
+def load_prices(db: Db, provider: PriceProvider, ticker: str, recheck: bool = False) -> tuple[int, str]:
+    """Add the days we don't have yet, and re-adjust saved prices for any dividend or split since (same single
+    request). `recheck` asks even when prices are up to date. Returns (new days, note)."""
     if _price_quota_left(db, provider) <= 0:
         return 0, f"{provider.name} daily limit reached; queued for tomorrow"
     last = db.select("prices", {"ticker": f"eq.{ticker}", "select": "date", "order": "date.desc", "limit": "1"})
-    if last and last[0]["date"] >= _prev_business_day().isoformat():
+    if not recheck and last and last[0]["date"] >= _prev_business_day().isoformat():
         return 0, "up to date"  # already have the most recent weekday's close
-    if last and ticker != "SPY":
+    if not recheck and last and ticker != "SPY":
         # already have the market's latest close (SPY is refreshed first each day): no request needed
         spy = db.select("prices", {"ticker": "eq.SPY", "select": "date", "order": "date.desc", "limit": "1"})
         if spy and last[0]["date"] >= spy[0]["date"]:
             return 0, "up to date"
     start = (
-        date.fromisoformat(last[0]["date"]) + timedelta(days=1)
+        min(date.fromisoformat(last[0]["date"]), _today_et() - timedelta(days=PRICE_RECHECK_DAYS))
         if last
         else date(_today_et().year - HISTORY_YEARS - 1, 1, 1)
     )
-    if start > _today_et():
-        return 0, "up to date"
     try:
         bars = provider.daily(ticker, start)
     except httpx.HTTPStatusError as exc:
@@ -131,9 +134,14 @@ def load_prices(db: Db, provider: PriceProvider, ticker: str) -> tuple[int, str]
         }
         for b in bars
     ]
-    if rows:
+    if rows and last:
+        factor = float(db.rpc("save_prices", {"p_ticker": ticker, "p_rows": rows}))
+        if factor != 1:
+            log.info("%s: older prices re-adjusted by %.6f for a dividend or split", ticker, factor)
+    elif rows:
         db.upsert("prices", rows, on_conflict="ticker,date")
-    return len(rows), "ok" if rows else "no new prices"
+    new = sum(1 for b in bars if not last or str(b.day) > last[0]["date"])
+    return new, "ok" if new else "no new prices"
 
 
 def latest_price(db: Db, ticker: str) -> tuple[float | None, str | None]:
