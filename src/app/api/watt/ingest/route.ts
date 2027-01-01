@@ -4,7 +4,7 @@ import { same } from "@/lib/owner";
 
 /**
  * Save-only door for the daily research scan: POST { items: [{ theme, summary, tickers, source_url,
- * time_sensitive?, deadline_note? }] } with "Authorization: Bearer <WATT_INGEST_SECRET>".
+ * time_sensitive?, deadline_note?, calls? }] } with "Authorization: Bearer <WATT_INGEST_SECRET>".
  * It can add news items dated today and nothing else: no reading, changing or deleting. The daily
  * limit keeps a leaked code from filling the database.
  */
@@ -15,6 +15,20 @@ const MAX_BODY = 50_000;
 const TICKER = /^[A-Z]{1,5}([.-][A-Z])?$/;
 
 const reply = (body: Record<string, unknown>, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+
+/** { "CEG": "buy" }: good ("buy") or bad ("sell") news for a stock the item names. */
+function calls(v: unknown, tickers: string[]): Record<string, string> {
+  if (v == null) return {};
+  if (typeof v !== "object" || Array.isArray(v)) throw new Bad('calls must look like {"CEG": "buy"}');
+  return Object.fromEntries(
+    Object.entries(v).map(([t, c]) => {
+      const ticker = t.trim().toUpperCase();
+      if (!tickers.includes(ticker)) throw new Bad("calls names a stock that isn't in tickers");
+      if (c !== "buy" && c !== "sell") throw new Bad("each call must be buy or sell");
+      return [ticker, c];
+    }),
+  );
+}
 
 class Bad extends Error {}
 
@@ -37,11 +51,13 @@ function parse(raw: unknown, scan_date: string) {
   const tickers = x.tickers.map((t) => String(t).trim().toUpperCase());
   const odd = tickers.find((t) => !TICKER.test(t));
   if (odd !== undefined) throw new Bad(`"${odd.slice(0, 20)}" is not a ticker`);
+  const unique = [...new Set(tickers)];
   return {
     scan_date,
     theme: text(x.theme, "theme", 200),
     summary: text(x.summary, "summary", 1000),
-    tickers: [...new Set(tickers)],
+    tickers: unique,
+    calls: calls(x.calls, unique),
     source_url: webLink(x.source_url),
     time_sensitive: x.time_sensitive === true,
     deadline_note: x.deadline_note == null || x.deadline_note === "" ? null : text(x.deadline_note, "deadline_note", 300),

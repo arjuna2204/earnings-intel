@@ -112,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     btc.add_argument("--max-annual", type=int, default=40)
     sub.add_parser("backtest-run")
     sub.add_parser("watt-score", help="score the past week of Watt Street items (free, no AI)")
+    sub.add_parser("watt-track", help="how following the Watt Street news would have done (free, no AI)")
     wr = sub.add_parser("watt-report", help="write the report for an approved Watt Street idea (AI, 2-4 cents)")
     wr.add_argument("thesis_id", type=int)
     pr = sub.add_parser("peers")
@@ -363,6 +364,15 @@ def main(argv: list[str] | None = None) -> int:
         from ei.watt import score
 
         print(json.dumps(score(Db(settings.supabase_url, settings.supabase_secret_key), _today_et())))
+    elif args.cmd == "watt-track":
+        from ei.db import Db
+        from ei.jobs import _today_et
+        from ei.prices import TiingoProvider
+        from ei.watt_track import track
+
+        tiingo = TiingoProvider(settings.tiingo_api_key)
+        print(json.dumps(track(Db(settings.supabase_url, settings.supabase_secret_key), tiingo, _today_et())))
+        tiingo.close()
     elif args.cmd == "watt-report":
         from ei.watt import run_report
 

@@ -8,7 +8,6 @@ const fail = (error: string, status: number) => Response.json({ error }, { statu
 
 /** The Watt Street desk, for anyone: open ideas, approved ones with their reports, and recent news. Changing anything is owner only (PATCH). */
 export async function GET() {
-  const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const [ideas, items] = await Promise.all([
     select<{ id: number; score: unknown; status: string }>("theses", {
       status: "in.(candidate,approved)",
@@ -17,10 +16,9 @@ export async function GET() {
       limit: "100",
     }),
     select<Record<string, unknown>>("watt_items", {
-      scan_date: `gte.${since}`,
-      select: "id,scan_date,theme,summary,tickers,source_url,deadline_note,not_scored",
+      select: "id,scan_date,theme,summary,tickers,source_url,deadline_note,not_scored,trades",
       order: "scan_date.desc,id.desc",
-      limit: "100",
+      limit: "500",
     }),
   ]);
   const approved = ideas.filter((i) => i.status === "approved").map((i) => i.id);

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "daily | analyze | calls | brief | peers | backtest | dcf | tickers | refresh | autoload | coverage | risk-options | retry-deferred | watt-score | watt-report"
+        description: "daily | analyze | calls | brief | peers | backtest | dcf | tickers | refresh | autoload | coverage | risk-options | retry-deferred | watt-score | watt-track | watt-report"
         required: true
         default: analyze
       ticker:
@@ -219,6 +219,10 @@ jobs:
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily' || inputs.command == 'watt-score'
         working-directory: pipeline
         run: bash scripts/step.sh "Watt Street scoring failed" python -m ei.cli watt-score
+      - name: How following the Watt Street news would have done (free, no AI; only what changed)
+        if: github.event_name == 'schedule' || inputs.command == 'daily' || inputs.command == 'watt-track'
+        working-directory: pipeline
+        run: bash scripts/step.sh "Watt Street trade results failed" python -m ei.cli watt-track
       - name: Post-earnings recaps (free, no AI)
         if: (github.event_name == 'schedule' && github.event.schedule == '17 11 * * *') || inputs.command == 'daily'
         working-directory: pipeline
