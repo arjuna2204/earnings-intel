@@ -90,7 +90,7 @@ History grows every morning within the free limits (transcripts: Alpha Vantage, 
 | A chart says "Not reported" | The company didn't file that number | Expected — the app never fills gaps with guesses |
 
 **Where the keys live** (never in the code):
-- **Vercel** (website): `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GH_DISPATCH_TOKEN`.
+- **Vercel** (website): `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GH_DISPATCH_TOKEN`, `WATT_INGEST_SECRET` (the code the daily research scan uses to add news at `/api/watt/ingest`; it can do nothing else. To shut the scan out, change it and redeploy).
 - **GitHub → Settings → Secrets → Actions** (background jobs): `ANTHROPIC_API_KEY`, `ALPHA_VANTAGE_API_KEY`, `TIINGO_API_KEY`, `SEC_USER_AGENT`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`.
 
 `SITE_PASSWORD` and `SESSION_SECRET` are no longer used and can be deleted from Vercel.
