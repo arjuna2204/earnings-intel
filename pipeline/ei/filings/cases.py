@@ -224,10 +224,22 @@ def value_facts(n: dict[str, Any], ticker: str) -> list[dict[str, Any]]:
     return facts
 
 
+def case_facts(
+    db: Db, company: dict[str, Any], numbers: dict[str, Any], brief_facts: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Facts for the cases: scenario values (V), the brief's facts, then the peer comparison (P)."""
+    facts: dict[str, dict[str, Any]] = {f"V{i + 1}": f for i, f in enumerate(value_facts(numbers, company["ticker"]))}
+    facts.update(brief_facts)
+    peers = db.select("peer_comparisons", {"cik": f"eq.{company['cik']}", "select": "result"})
+    if peers:
+        for k, f in (peers[0]["result"].get("facts") or {}).items():
+            facts[k] = f  # P1, P2, ... (peer comparison)
+    return facts
+
+
 def build_facts(
     db: Db, company: dict[str, Any], numbers: dict[str, Any]
 ) -> tuple[dict[str, dict[str, Any]], str | None, str | None]:
-    facts: dict[str, dict[str, Any]] = {f"V{i + 1}": f for i, f in enumerate(value_facts(numbers, company["ticker"]))}
     brief = db.select(
         "briefs",
         {
@@ -238,15 +250,24 @@ def build_facts(
         },
     )
     pa = pb = None
+    brief_facts: dict[str, dict[str, Any]] = {}
     if brief:
         pa, pb = brief[0]["period_a"], brief[0]["period_b"]
-        for k, f in brief[0]["inputs"]["facts"].items():
-            facts[k] = f
-    peers = db.select("peer_comparisons", {"cik": f"eq.{company['cik']}", "select": "result"})
-    if peers:
-        for k, f in (peers[0]["result"].get("facts") or {}).items():
-            facts[k] = f  # P1, P2, ... (peer comparison)
-    return facts, pa, pb
+        brief_facts = brief[0]["inputs"]["facts"]
+    return case_facts(db, company, numbers, brief_facts), pa, pb
+
+
+def check_cases(
+    raw: dict[str, Any], facts: dict[str, dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Citation and number checks, then each case's first sentence must cite its scenario value."""
+    kept, dropped = verify_claims(raw, facts)
+    for case in ("bear", "base", "bull"):
+        vid = next((k for k, f in facts.items() if f.get("case") == case), None)
+        first = next((c for c in kept if c["section"] == case), None)
+        if vid and first and vid not in first["refs"]:
+            first["refs"] = [vid, *first["refs"]]
+    return kept, dropped
 
 
 def write_cases(ai: AiClient, facts: dict[str, dict[str, Any]], company: str, cik: int) -> dict[str, Any]:
@@ -261,14 +282,37 @@ def write_cases(ai: AiClient, facts: dict[str, dict[str, Any]], company: str, ci
         cik=cik,
         effort="medium",
     )
-    kept, dropped = verify_claims(res.data, facts)
-    # each case's first sentence must cite that case's scenario value when one exists
-    for case in ("bear", "base", "bull"):
-        vid = next((k for k, f in facts.items() if f.get("case") == case), None)
-        first = next((c for c in kept if c["section"] == case), None)
-        if vid and first and vid not in first["refs"]:
-            first["refs"] = [vid, *first["refs"]]
+    kept, dropped = check_cases(res.data, facts)
     return {"claims": kept, "dropped": dropped, "cost_usd": float(res.cost)}
+
+
+def save_cases(
+    db: Db,
+    company: dict[str, Any],
+    numbers: dict[str, Any],
+    facts: dict[str, dict[str, Any]],
+    out: dict[str, Any],
+    pa: str | None,
+    pb: str | None,
+) -> None:
+    db.upsert(
+        "stock_cases",
+        [
+            {
+                "cik": company["cik"],
+                "version": VERSION,
+                "period_a": pa,
+                "period_b": pb,
+                "numbers": numbers,
+                "facts": facts,
+                "claims": out["claims"],
+                "dropped": out["dropped"],
+                "cost_usd": out["cost_usd"],
+                "created_at": date.today().isoformat(),
+            }
+        ],
+        on_conflict="cik",
+    )
 
 
 def run_cases(settings: Any, ticker: str, job: Any | None = None) -> dict[str, Any]:
@@ -288,22 +332,5 @@ def run_cases(settings: Any, ticker: str, job: Any | None = None) -> dict[str, A
     if not settings.anthropic_api_key:
         return {"ok": False, "reason": "no AI key"}
     out = write_cases(AiClient(settings.anthropic_api_key, db), facts, company["name"], company["cik"])
-    db.upsert(
-        "stock_cases",
-        [
-            {
-                "cik": company["cik"],
-                "version": VERSION,
-                "period_a": pa,
-                "period_b": pb,
-                "numbers": numbers,
-                "facts": facts,
-                "claims": out["claims"],
-                "dropped": out["dropped"],
-                "cost_usd": out["cost_usd"],
-                "created_at": date.today().isoformat(),
-            }
-        ],
-        on_conflict="cik",
-    )
+    save_cases(db, company, numbers, facts, out, pa, pb)
     return {"ok": True, "claims": len(out["claims"]), "dropped": len(out["dropped"]), "cost_usd": out["cost_usd"]}

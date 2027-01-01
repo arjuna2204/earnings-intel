@@ -349,3 +349,73 @@ def write_brief(
     )
     kept, dropped = verify_claims(res.data, facts)
     return {"claims": kept, "dropped": dropped, "raw": res.data, "cost_usd": float(res.cost)}
+
+
+# ------------------------------------------------------------------ brief and cases in one call
+
+BOTH_PROMPT_FILE = "brief_cases.v1.md"
+CASE_SECTIONS = ["bear", "base", "bull", "watch"]
+_CLAIM: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["section", "text", "refs"],
+    "properties": {"text": {"type": "string"}, "refs": {"type": "array", "items": {"type": "string"}}},
+}
+BOTH_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["claims", "cases"],
+    "properties": {
+        "claims": {
+            "type": "array",
+            "items": {
+                **_CLAIM,
+                "properties": {**_CLAIM["properties"], "section": {"type": "string", "enum": SECTIONS}},
+            },
+        },
+        "cases": {
+            "type": "array",
+            "items": {
+                **_CLAIM,
+                "properties": {**_CLAIM["properties"], "section": {"type": "string", "enum": CASE_SECTIONS}},
+            },
+        },
+    },
+}
+
+
+def write_brief_and_cases(
+    ai: AiClient,
+    brief_facts: dict[str, dict[str, Any]],
+    all_facts: dict[str, dict[str, Any]],
+    company: str,
+    la: str,
+    lb: str,
+    cik: int,
+) -> dict[str, Any]:
+    """One Sonnet call for the brief and the bull/base/bear cases, instead of two that read the same
+    facts. The brief is checked against the brief's facts only, the cases against all facts."""
+    from ei.filings.cases import check_cases
+
+    user = f"Company: {company}\nCompare {la} (earlier) with {lb} (later).\n\nFACTS\n{render_facts(all_facts)}"
+    res = ai.json_call(
+        model=MODEL,
+        purpose=f"brief+cases:{la}-{lb}",
+        system=load_prompt(BOTH_PROMPT_FILE),
+        user=user,
+        schema=BOTH_SCHEMA,
+        max_tokens=9000,
+        cik=cik,
+        effort="medium",
+    )
+    b_kept, b_dropped = verify_claims({"claims": res.data.get("claims", [])}, brief_facts)
+    c_kept, c_dropped = check_cases({"claims": res.data.get("cases", [])}, all_facts)
+    return {
+        "brief": {
+            "claims": b_kept,
+            "dropped": b_dropped,
+            "raw": {"claims": res.data.get("claims", [])},
+            "cost_usd": float(res.cost),
+        },
+        "cases": {"claims": c_kept, "dropped": c_dropped, "cost_usd": 0.0},  # paid for in the brief's call
+    }

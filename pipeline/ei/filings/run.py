@@ -248,6 +248,7 @@ def run_brief(
     la, lb = label(fa, qa), label(fb, qb)
     fetch = Fetcher(settings, db)
     notes: list[str] = []
+    cases_written: int | None = None
     try:
         comp = db.select("companies", {"ticker": f"eq.{ticker.upper()}", "select": "*"})
         if not comp:
@@ -427,7 +428,17 @@ def run_brief(
         elif ai is None:
             job.step("brief", "partial", "No Anthropic key configured")
         else:
-            b = brief_mod.write_brief(ai, facts, company["name"], la, lb, cik)
+            # Brief and cases come from one Sonnet call when the cases' scenario values are ready
+            # (they read the same facts); otherwise the brief alone, and the cases step below.
+            from ei.filings.cases import case_facts, save_cases, scenario_numbers
+
+            numbers = scenario_numbers(db, company, date.today())
+            if numbers:
+                cfacts = case_facts(db, company, numbers, facts)
+                both = brief_mod.write_brief_and_cases(ai, facts, cfacts, company["name"], la, lb, cik)
+                b = both["brief"]
+            else:
+                b = brief_mod.write_brief(ai, facts, company["name"], la, lb, cik)
             inputs = {
                 "facts": facts,
                 "notes": notes,
@@ -476,7 +487,14 @@ def run_brief(
                 "done",
                 f"{len(b['claims'])} verified claims · {len(b['dropped'])} dropped · ${b['cost_usd']:.4f}",
             )
+            if numbers:
+                save_cases(db, company, numbers, cfacts, both["cases"], la, lb)
+                cases_written = len(both["cases"]["claims"])
         job.step("cases", "running", "Bull, base and bear cases")
+        if cases_written is not None:
+            job.step("cases", "done", f"{cases_written} verified sentences · written in the same call as the brief")
+            job.finish("done", None, cik)
+            return {"ok": True}
         try:
             from ei.filings.cases import run_cases
 
