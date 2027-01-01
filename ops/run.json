@@ -1,1 +1,1 @@
-{"command": "brief-cases-check", "args": ["NVDA"], "nonce": "bcc-1798834970"}
+{"command": "load-prices", "tickers": ["SPY", "SNDK", "CEG", "NEE"], "args": ["--recheck"], "nonce": "recheck-dividends-20270101"}
