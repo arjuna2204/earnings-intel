@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from ei.calls.run import AvQuota
@@ -26,6 +26,7 @@ def refresh(settings: Any) -> dict[str, Any]:
         return {"rows": 0}
     # when a company's date moves forward, remember the one that just passed
     today = date.today().isoformat()
+    now = datetime.now(UTC).isoformat()
     existing: dict[str, dict[str, Any]] = {}
     start = 0
     while True:
@@ -38,6 +39,8 @@ def refresh(settings: Any) -> dict[str, Any]:
             break
         start += 1000
     for t, r in soonest.items():
+        r["updated_at"] = now
+        r["last_report_date"] = None  # every row needs the same fields, or the database rejects the whole batch
         old = existing.get(t)
         if old and str(old["report_date"]) < r["report_date"] and str(old["report_date"]) <= today:
             r["last_report_date"] = str(old["report_date"])

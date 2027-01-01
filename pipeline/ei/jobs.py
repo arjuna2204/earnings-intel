@@ -383,6 +383,13 @@ def catch_up_prices(db: Db, tiingo: PriceProvider, tickers: list[str]) -> tuple[
     return updated, []
 
 
+def stalest_first(companies: list[dict[str, Any]], skip: set[str]) -> list[str]:
+    """Tickers with the oldest prices first. The free price source allows 50 an hour, so in alphabetical
+    order the end of the alphabet was always days behind."""
+    rows = [c for c in companies if c["ticker"] not in skip]
+    return [c["ticker"] for c in sorted(rows, key=lambda c: str((c.get("valuation") or {}).get("price_date") or ""))]
+
+
 def reprice_companies(db: Db, companies: list[dict[str, Any]]) -> int:
     """Move valuation multiples to each company's latest close (no filings re-read)."""
     from ei.xbrl.derive import reprice
@@ -425,9 +432,7 @@ def refresh_all(settings: Settings) -> dict[str, Any]:
         n_spy, _ = load_prices(db, tiingo, "SPY")
         out["new_trading_day"] = n_spy > 0
         if n_spy > 0:
-            _, behind = catch_up_prices(
-                db, tiingo, sorted(etfs - {"SPY"}) + [c["ticker"] for c in companies if c["ticker"] not in etfs]
-            )
+            _, behind = catch_up_prices(db, tiingo, sorted(etfs - {"SPY"}) + stalest_first(companies, etfs))
             if behind:
                 out["price_notes"].append(
                     f"{len(behind)} tickers wait for the hourly price limit; the retry run catches them up"
@@ -476,10 +481,10 @@ def refresh_all(settings: Settings) -> dict[str, Any]:
 __all__ = ["analyze", "asdict", "mark_daily", "refresh_all", "refresh_tickers"]
 
 
-def mark_daily(settings: Settings, status: str, job_id: int | None) -> dict[str, Any]:
+def mark_daily(settings: Settings, status: str, job_id: int | None, note: str | None = None) -> dict[str, Any]:
     """Record the daily run in `jobs` (the website's backup trigger skips a day that already has one)."""
     db = Db(settings.supabase_url, settings.supabase_secret_key)
-    vals: dict[str, Any] = {"status": status}
+    vals: dict[str, Any] = {"status": status, "message": note}
     vals["started_at" if status == "running" else "finished_at"] = _now()
     if job_id is None:
         today = db.select(
@@ -510,9 +515,7 @@ def retry_deferred(settings: Settings) -> list[str]:
     try:
         companies = db.select("companies", {"select": "cik,ticker,sector_etf,valuation", "order": "ticker"})
         etfs = {c["sector_etf"] for c in companies if c.get("sector_etf")} | set(COMPARE_ETFS)
-        updated, behind = catch_up_prices(
-            db, tiingo, sorted(etfs) + [c["ticker"] for c in companies if c["ticker"] not in etfs]
-        )
+        updated, behind = catch_up_prices(db, tiingo, sorted(etfs) + stalest_first(companies, etfs))
         reprice_companies(db, [c for c in companies if c["ticker"] in updated])
         out.append(f"prices: {len(updated)} caught up" + (f", {len(behind)} still waiting" if behind else ""))
     finally:

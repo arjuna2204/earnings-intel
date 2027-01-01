@@ -12,9 +12,21 @@ import json
 import logging
 import os
 import sys
+from typing import Any
 
 from ei.config import Settings
 from ei.jobs import analyze, refresh_all, refresh_tickers, retry_deferred
+
+CBOE_REFUSED = (
+    "::warning::Cboe is refusing our requests, so {what} were not updated. "
+    "Ask Cboe for approval, or set CBOE_DATA=off to stop asking."
+)
+
+
+def _all_failed(res: dict[str, Any]) -> bool:
+    """Every company errored, and there were several: the step is broken, not one company's odd data."""
+    bad = [str(v).startswith("error") or (isinstance(v, dict) and v.get("status") == "error") for v in res.values()]
+    return len(bad) >= 5 and all(bad)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,8 +80,9 @@ def main(argv: list[str] | None = None) -> int:
     lp = sub.add_parser("load-prices", help="price history for tickers (default: the chart-comparison ETFs)")
     lp.add_argument("tickers", nargs="*")
     dm = sub.add_parser("daily-mark")
-    dm.add_argument("status", choices=["running", "done"])
+    dm.add_argument("status", choices=["running", "done", "failed"])
     dm.add_argument("job_id", nargs="?", default=None)
+    dm.add_argument("--note", default=None, help="which steps failed")
     al = sub.add_parser("autoload")
     al.add_argument("--n", type=int, default=10)
     sub.add_parser("coverage")
@@ -85,12 +98,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("batch-check", help="one tiny Haiku call through the Batches API (about $0.0001)")
     op = sub.add_parser("options")
     op.add_argument("ticker", nargs="?", default=None)
+    op.add_argument("--stale", action="store_true", help="skip stocks already read since the latest trading day")
     hdd = sub.add_parser("holders-debug")
     hdd.add_argument("ticker")
     sg = sub.add_parser("sector-growth")
     sg.add_argument("--force", action="store_true")
     dc = sub.add_parser("dcf")
     dc.add_argument("ticker", nargs="?", default=None)
+    dc.add_argument("--stale", action="store_true", help="only companies whose price changed since their DCF")
     cs = sub.add_parser("cases")
     cs.add_argument("ticker")
     btc = sub.add_parser("backtest-collect")
@@ -148,7 +163,10 @@ def main(argv: list[str] | None = None) -> int:
         from ei.lite import run as run_lite
 
         tks = [t.upper() for t in args.ticker.split(",")] if args.ticker else None
-        print(json.dumps(run_lite(settings, full=True if args.full else None, tickers=tks), default=str))
+        lite = run_lite(settings, full=True if args.full else None, tickers=tks)
+        print(json.dumps(lite, default=str))
+        if lite["cboe_refused"]:
+            print(CBOE_REFUSED.format(what="prices for the 500 largest companies"))
     elif args.cmd == "recap":
         from ei.db import Db
         from ei.recap import run as run_recap
@@ -217,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "daily-mark":
         from ei.jobs import mark_daily
 
-        print(json.dumps(mark_daily(settings, args.status, int(args.job_id) if args.job_id else None)))
+        print(json.dumps(mark_daily(settings, args.status, int(args.job_id) if args.job_id else None, args.note)))
     elif args.cmd == "load-prices":
         from ei.db import Db
         from ei.jobs import COMPARE_ETFS, load_prices
@@ -301,9 +319,14 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
     elif args.cmd == "options":
+        from ei.options import REFUSED
         from ei.options import run_all as run_options
 
-        print(json.dumps(run_options(settings, [args.ticker.upper()] if args.ticker else None), default=str))
+        opts = run_options(settings, [args.ticker.upper()] if args.ticker else None, stale_only=args.stale)
+        print(json.dumps(opts, default=str))
+        if opts and all(v == REFUSED for v in opts.values()):
+            print(CBOE_REFUSED.format(what="options"))
+        return int(_all_failed(opts))
     elif args.cmd == "earnings-calendar":
         from ei.earnings_calendar import refresh as refresh_calendar
 
@@ -311,7 +334,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "dcf":
         from ei.dcf import run_all
 
-        print(json.dumps(run_all(settings, [args.ticker.upper()] if args.ticker else None), default=str))
+        dcfs = run_all(settings, [args.ticker.upper()] if args.ticker else None, stale_only=args.stale)
+        print(json.dumps(dcfs, default=str))
+        return int(_all_failed(dcfs))
     elif args.cmd == "cases":
         from ei.filings.cases import run_cases
 

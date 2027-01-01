@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 
 from ei.db import Db
-from ei.http import RateLimiter, get_with_retries
+from ei.http import RateLimiter, RefusalGuard, get_with_retries
 
 log = logging.getLogger(__name__)
 
@@ -233,19 +233,33 @@ def summarize(
     }
 
 
-def run_all(settings: Any, tickers: list[str] | None = None) -> dict[str, Any]:
+REFUSED = "Cboe refused the request (403)"
+
+
+def run_all(settings: Any, tickers: list[str] | None = None, stale_only: bool = False) -> dict[str, Any]:
+    """stale_only: skip stocks already read since the latest trading day (the daily run)."""
     db = Db(settings.supabase_url, settings.supabase_secret_key)
     etfs = {r["sector_etf"] for r in db.select("companies", {"select": "sector_etf"}) if r.get("sector_etf")} | {"SPY"}
     client = httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": "EarningsIntel/1.0 (research)"})
     today = date.today()
     out: dict[str, Any] = {}
+    fresh: set[Any] = set()
+    if stale_only:
+        last = db.select("prices", {"ticker": "eq.SPY", "select": "date", "order": "date.desc", "limit": "1"})
+        latest = str(last[0]["date"]) if last else ""
+        snaps = db.select_all("options_snapshot", {"select": "cik,as_of", "order": "cik"})
+        fresh = {s["cik"] for s in snaps if str(s["as_of"])[:10] > latest}
+    guard = RefusalGuard()
     try:
         for c in db.select("companies", {"select": "cik,ticker"}):
             t = c["ticker"]
-            if t in etfs or (tickers and t not in tickers):
+            if t in etfs or (tickers and t not in tickers) or c["cik"] in fresh:
                 continue
+            if guard.refused:
+                break
             try:
                 resp = get_with_retries(client, URL.format(symbol=t.replace("-", ".")), limiter=LIMITER)
+                guard.saw(resp.status_code)
                 if resp.status_code == 403 or resp.status_code == 404:
                     out[t] = "no options listed"
                     continue
@@ -291,4 +305,6 @@ def run_all(settings: Any, tickers: list[str] | None = None) -> dict[str, Any]:
                 out[t] = f"error: {type(e).__name__}: {e}"[:160]
     finally:
         client.close()
+    if guard.refused:
+        return {t: REFUSED for t in out}
     return out
