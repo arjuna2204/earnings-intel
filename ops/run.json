@@ -1,1 +1,1 @@
-{"command": "plans", "args": ["--test"], "nonce": "plans-test-1798237797"}
+{"command": "load-prices", "tickers": ["SPY", "SNDK", "CEG", "NEE"], "args": ["--recheck"], "nonce": "recheck-dividends-20270101"}
