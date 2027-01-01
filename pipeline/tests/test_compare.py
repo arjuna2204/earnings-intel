@@ -5,7 +5,9 @@ from datetime import date, timedelta
 import pytest
 
 from ei.calls.compare import compare_guidance, compare_topics, price_reaction
+from ei.calls.mentions import about, topic_chunks
 from ei.embed import OverlapEmbedder, greedy_match
+from ei.transcripts import Turn
 
 
 def g(
@@ -67,23 +69,65 @@ def test_guidance_explicitly_withdrawn_and_horizon_mismatch() -> None:
     assert "withdrawn" in changes and "new" in changes  # quarterly guide is not compared to the annual one
 
 
-def test_topics_new_dropped_expanded() -> None:
-    earlier = [
-        {"label": "China demand", "summary": "Demand in Greater China", "turns": [1]},
-        {"label": "Services growth", "summary": "Services revenue growth", "turns": [2]},
-        {"label": "Supply constraints", "summary": "Chip supply limits", "turns": [3]},
-    ]
-    later = [
-        {"label": "Services growth", "summary": "Services revenue growth record", "turns": [1, 2]},
-        {"label": "China demand", "summary": "Demand in Greater China weak", "turns": [3]},
-        {"label": "AI features", "summary": "Generative AI features", "turns": [4]},
-    ]
-    words_a = [100, 200, 200, 200, 300]
-    words_b = [100, 200, 300, 50, 350]
-    rows = {r["label"]: r for r in compare_topics(earlier, later, words_a, words_b, OverlapEmbedder())}
-    assert rows["AI features"]["change"] == "new"
-    assert rows["Supply constraints"]["change"] == "dropped"
-    assert rows["Services growth"]["change"] == "expanded"  # 0.2 -> 0.5 share of words
+def call(*said: tuple[str, str]) -> tuple[list[Turn], list[dict[str, object]]]:
+    turns = [Turn(role.title(), "", text) for role, text in said]
+    return turns, [{"i": i, "speaker": r.title(), "role": r, "section": "qa"} for i, (r, _) in enumerate(said)]
+
+
+def topic(label: str, summary: str = "", turn: int = 0) -> dict[str, object]:
+    return {"label": label, "summary": summary, "quote": "q", "turn": turn, "turns": [turn]}
+
+
+FILLER = " ".join(["Thank you all for joining us today on this call."] * 12)
+
+
+def test_topics_new_and_dropped_only_when_never_mentioned() -> None:
+    a = call(("ceo", f"{FILLER} Tariffs cost us $800 million."), ("cfo", "Mac revenue was $8.7 billion."))
+    b = call(("ceo", f"{FILLER} Robotics is our next chapter."), ("cfo", "Mac revenue was $10.8 billion, up 24%."))
+    rows = {
+        r["label"]: r
+        for r in compare_topics(
+            [topic("Tariffs"), topic("Mac and product lineup")], [topic("Robotics")], a, b, OverlapEmbedder(), "Apple"
+        )
+    }
+    assert rows["Robotics"]["change"] == "new" and rows["Robotics"]["earlier"] is None
+    assert rows["Tariffs"]["change"] == "dropped" and rows["Tariffs"]["later"] is None
+    # The AI left Mac off the later call's list, but the call did discuss it: not "dropped".
+    mac = rows["Mac and product lineup"]
+    assert mac["change"] == "steady"
+    assert mac["later"]["quote"] == "Mac revenue was $10.8 billion, up 24%."
+    assert mac["later"]["mention_only"] and mac["later"]["turn"] == 1 and mac["later"]["speaker"] == "Cfo"
+
+
+def test_airtime_counts_sentences_not_whole_speeches() -> None:
+    # One long speech touches on both topics each time; only the sentences about each one count.
+    a = call(("ceo", f"{FILLER} China grew. " + "Siri got better this year for everyone. " * 2))
+    b = call(("ceo", f"{FILLER} China grew. " + "Siri got better this year for everyone. " * 9))
+    ts = [topic("China performance"), topic("Siri features")]
+    rows = {r["label"]: r for r in compare_topics(ts, ts, a, b, OverlapEmbedder())}
+    assert rows["China performance"]["change"] == "steady" and rows["China performance"]["share_b"] < 0.03
+    assert rows["Siri features"]["change"] == "expanded"
+    back = {r["label"]: r for r in compare_topics(ts, ts, b, a, OverlapEmbedder())}
+    assert back["Siri features"]["change"] == "reduced"
+
+
+def test_operator_words_are_ignored_and_empty_topics_are_fine() -> None:
+    a = call(("operator", "Our next question is about tariffs."), ("ceo", FILLER))
+    b = call(("ceo", f"{FILLER} Tariffs hurt."))
+    rows = compare_topics([], [topic("Tariffs")], a, b, OverlapEmbedder())
+    assert [r["change"] for r in rows] == ["new"]
+    assert compare_topics([], [], a, b, OverlapEmbedder()) == []
+
+
+def test_topic_words() -> None:
+    assert topic_chunks("Memory costs and gross margin") == [("memory",), ("gross", "margin")]
+    assert topic_chunks("Apple Services growth", "Apple Inc.") == [("services",)]
+    assert topic_chunks("Product launches") == []
+    chunks = topic_chunks("Supply constraints")
+    said = [(0, "We are supply constrained."), (0, "Supply is fine."), (0, "Macro is weak.")]
+    assert about(chunks, said) == said[:1]
+    assert about(chunks, said, loose=True) == said[:2]
+    assert about(topic_chunks("Mac"), said) == []  # short words match exactly: "Macro" is not "Mac"
 
 
 def test_greedy_match_is_one_to_one() -> None:

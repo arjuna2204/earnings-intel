@@ -164,7 +164,7 @@ export default function CallView({
       <Section
         title="Topics"
         info="topics_airtime"
-        subtitle="Matched across calls; airtime = share of the call's words spent on the topic"
+        subtitle="Matched across calls; airtime = share of the call's words in sentences about the topic"
       >
         <Topics
           rows={comparison.topics}

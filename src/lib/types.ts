@@ -171,6 +171,7 @@ export type TopicChange = {
   later: TopicItem | null;
   share_a: number;
   share_b: number;
+  /** "new" / "dropped": the other call never mentions it. The rest compare airtime. */
   change: "new" | "dropped" | "expanded" | "reduced" | "steady";
 };
 
